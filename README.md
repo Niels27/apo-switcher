@@ -7,6 +7,10 @@ It replaces Peace and the Configuration Editor for the common case: you have one
 (e.g. oratory1990's) and just want them applied. There is no editor and no mixer, only a preset list, the
 response curve and a device list.
 
+![Main window with the preset list open](docs/main.png)
+
+![Browsing the AutoEq database](docs/find-online.png)
+
 ## Features
 
 - Switch presets from the window or the tray menu. Star favorites to keep them on top.
