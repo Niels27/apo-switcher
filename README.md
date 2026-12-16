@@ -3,9 +3,8 @@
 A small Windows tray app for [Equalizer APO](https://sourceforge.net/projects/equalizerapo/). Pick a headphone
 EQ preset, tick the devices it applies to, done. It also tells you when a Windows update quietly breaks your EQ.
 
-It replaces Peace and the Configuration Editor for the common case: you have one or two correction presets
-(e.g. oratory1990's) and just want them applied. There is no editor and no mixer, only a preset list, the
-response curve and a device list.
+It replaces Peace for the common case: one or two correction presets, like oratory1990's, that you just want
+applied. You get a preset list, the response curve and a device list. There is no filter editor or mixer.
 
 ![Main window with the preset list open](docs/main.png)
 
@@ -18,13 +17,13 @@ response curve and a device list.
 - Find online: browse the whole [AutoEq](https://github.com/jaakkopasanen/AutoEq) database (including
   oratory1990's measurements), preview a preset's curve and filters, add it in one click.
 - Choose which playback devices get the EQ, with a status per device.
-- Health check every minute, with a notification when:
-  - a Windows or driver update removed Equalizer APO from a device,
-  - audio enhancements were turned off for a device,
-  - another program (e.g. Peace) rewrote Equalizer APO's config,
-  - Windows re-created a device under a new ID,
-  - Equalizer APO was set up on a device but Windows has not restarted yet.
-- Light and dark theme, start with Windows (optionally minimized to the tray).
+- Every minute it checks that the EQ is still in effect, and notifies you if:
+  - a Windows or driver update removed Equalizer APO from a device
+  - audio enhancements were turned off for a device
+  - another program, such as Peace, rewrote Equalizer APO's config
+  - Windows re-created a device under a new ID
+  - Equalizer APO was set up on a device but Windows has not restarted since
+- Light and dark theme. Can start with Windows, minimized to the tray.
 
 ## Download
 
@@ -32,13 +31,13 @@ Get the latest release from the [Releases](../../releases) page:
 
 | File | Size | Notes |
 |---|---|---|
-| `ApoSwitcher.exe` | ~50 MB | Runs on any Windows 10/11 PC. |
+| `ApoSwitcher.exe` | ~50 MB | Runs on 64-bit Windows 10 and 11. |
 | `ApoSwitcher-small.exe` | ~0.3 MB | Needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). |
 
 Both are a single exe with no installer. Equalizer APO must be installed.
 
-Windows may show a SmartScreen warning because the exe is not code-signed. The release files are built from
-this repository by GitHub Actions; see the workflow run attached to each release.
+The exe is not code-signed, so Windows SmartScreen may warn the first time you run it. Releases are built from
+this repository by GitHub Actions, and each one includes `SHA256SUMS.txt` to check your download against.
 
 ## Getting started
 
@@ -62,7 +61,7 @@ APO Switcher writes the active preset to `ApoSwitcher.txt` in Equalizer APO's co
 - Device status comes from the Windows audio registry (read-only). A device counts as "Restart needed" when
   Equalizer APO's Configurator registered it after Windows last started, because Windows only loads Equalizer
   APO into a device's audio chain at startup.
-- The health check reads configuration, not audio. It cannot hear whether the EQ is audible.
+- The health check reads configuration and the registry. It does not listen to the audio itself.
 
 ## Privacy and permissions
 
@@ -101,5 +100,5 @@ dotnet publish src/ApoSwitcher -c Release -r win-x64 -p:PublishSingleFile=true -
 
 ## License
 
-[MIT](LICENSE). Not affiliated with Equalizer APO or AutoEq. Presets from AutoEq are produced by that project
-and its measurement sources.
+[MIT](LICENSE). Not affiliated with Equalizer APO or AutoEq. The online presets come from AutoEq and the
+people who measured the headphones.
