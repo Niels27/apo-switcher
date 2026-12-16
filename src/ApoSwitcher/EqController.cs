@@ -1,0 +1,212 @@
+using ApoSwitcher.Apo;
+using ApoSwitcher.Presets;
+
+namespace ApoSwitcher;
+
+/// <summary>
+/// The app's state and actions, independent of any window: which preset is active, on which devices,
+/// writing that to Equalizer APO, and checking that it still works.
+/// </summary>
+internal sealed class EqController
+{
+    private readonly string _settingsPath;
+
+    /// <param name="dataDir">Folder holding settings.json, the presets folder and caches.</param>
+    public EqController(string dataDir)
+    {
+        DataDir = dataDir;
+        _settingsPath = Path.Combine(dataDir, "settings.json");
+        Presets = new PresetStore(Path.Combine(dataDir, "presets"));
+        Settings = AppSettings.Load(_settingsPath);
+        RefreshDevices();
+
+        if (Settings.IsNew)
+        {
+            // First run: pre-tick the devices Equalizer APO is already installed on, which is where the
+            // previous EQ setup (e.g. Peace) was applying.
+            Settings.DeviceIds = Devices.Where(d => d.IsActive && d.ApoInstalled).Select(d => d.Id).ToList();
+            Settings.Save(_settingsPath);
+            Log.Info("first_run_devices", ("devices", string.Join(",", Settings.DeviceIds)));
+        }
+    }
+
+    public string DataDir { get; }
+    public AppSettings Settings { get; }
+    public PresetStore Presets { get; }
+    public ApoInstall? Apo { get; private set; }
+    public IReadOnlyList<AudioDevice> Devices { get; private set; } = Array.Empty<AudioDevice>();
+
+    /// <summary>Raised after a successful apply.</summary>
+    public event EventHandler? Applied;
+
+    /// <summary>Raised after <see cref="Reset"/>; the app should exit without saving anything.</summary>
+    public event EventHandler? ResetDone;
+
+    /// <summary>Devices worth showing: connected ones, plus ticked ones even when unplugged.</summary>
+    public IEnumerable<AudioDevice> VisibleDevices =>
+        Devices.Where(d => d.IsActive || IsSelected(d.Id)).OrderBy(d => d.DisplayName, StringComparer.OrdinalIgnoreCase);
+
+    public bool IsSelected(string id) => Settings.DeviceIds.Contains(id, StringComparer.OrdinalIgnoreCase);
+
+    public bool IsFavorite(string preset) => Settings.Favorites.Contains(preset, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Preset names for menus: starred ones first, each group in alphabetical order.</summary>
+    public IReadOnlyList<string> OrderedPresetNames() =>
+        Presets.ListNames().OrderBy(n => IsFavorite(n) ? 0 : 1).ThenBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Stars or unstars a preset. Only the menu order changes, so nothing is applied.</summary>
+    /// <exception cref="IOException">Saving the settings failed.</exception>
+    public void SetFavorite(string preset, bool favorite)
+    {
+        Settings.Favorites.RemoveAll(f => f.Equals(preset, StringComparison.OrdinalIgnoreCase));
+        if (favorite) Settings.Favorites.Add(preset);
+        Settings.Save(_settingsPath);
+    }
+
+    /// <summary>Re-reads the APO installation and the device list from the registry.</summary>
+    public void RefreshDevices()
+    {
+        Apo = ApoInstall.Find();
+        try
+        {
+            Devices = AudioDevices.GetPlaybackDevices();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Log.Error("devices_unavailable", ex);
+            Devices = Array.Empty<AudioDevice>();
+        }
+    }
+
+    public void SelectPreset(string? name)
+    {
+        Settings.Preset = name;
+        SaveAndApply();
+    }
+
+    public void SetEnabled(bool enabled)
+    {
+        Settings.Enabled = enabled;
+        SaveAndApply();
+    }
+
+    /// <summary>Ticks or unticks devices, then applies once.</summary>
+    public void SetDevicesSelected(IEnumerable<(string Id, bool Selected)> changes)
+    {
+        foreach (var (id, selected) in changes)
+        {
+            Settings.DeviceIds.RemoveAll(d => d.Equals(id, StringComparison.OrdinalIgnoreCase));
+            if (selected) Settings.DeviceIds.Add(id.ToLowerInvariant());
+        }
+        SaveAndApply();
+    }
+
+    /// <summary>Writes the current choice to Equalizer APO (also repairs config.txt if another program changed it).</summary>
+    /// <exception cref="InvalidOperationException">Equalizer APO is not installed.</exception>
+    /// <exception cref="FormatException">The active preset file is invalid.</exception>
+    /// <exception cref="IOException">Writing the config failed.</exception>
+    /// <exception cref="UnauthorizedAccessException">No write access to the config folder.</exception>
+    public void Apply()
+    {
+        if (Apo is null)
+            throw new InvalidOperationException("Equalizer APO is not installed, so there is nothing to apply the EQ with.");
+        ApoConfig.Write(Apo, BuildOwnFile());
+        Log.Info("applied", ("preset", Settings.Preset), ("enabled", Settings.Enabled),
+            ("devices", string.Join(",", Settings.DeviceIds)));
+        Applied?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Checks whether the EQ is actually in effect. Call <see cref="RefreshDevices"/> first for fresh data.</summary>
+    public HealthReport CheckHealth()
+    {
+        if (Settings.Preset is { } name && !Presets.Exists(name))
+            return new HealthReport(new[] { $"The preset \"{name}\" was deleted or renamed. Pick another one." });
+
+        string expected;
+        try
+        {
+            expected = BuildOwnFile();
+        }
+        catch (Exception ex) when (ex is FormatException or IOException)
+        {
+            return new HealthReport(new[] { $"The preset \"{Settings.Preset}\" cannot be read: {ex.Message}" });
+        }
+        return HealthCheck.Run(Apo, Devices, Settings.DeviceIds, Settings.Enabled, expected);
+    }
+
+    /// <summary>The selected preset, or null when none is selected or it cannot be loaded (<see cref="CheckHealth"/> reports why).</summary>
+    public EqPreset? LoadSelectedPreset()
+    {
+        if (Settings.Preset is not { } name || !Presets.Exists(name)) return null;
+        try
+        {
+            return Presets.Load(name);
+        }
+        catch (Exception ex) when (ex is FormatException or IOException)
+        {
+            Log.Warn("preset_unreadable", ("name", name), ("error", ex.Message));
+            return null;
+        }
+    }
+
+    /// <summary>Imports a .peace or APO .txt preset file into the preset folder.</summary>
+    /// <returns>The name the preset was saved under.</returns>
+    /// <exception cref="FormatException">The file is not a valid preset.</exception>
+    /// <exception cref="IOException">The file could not be read or saved.</exception>
+    public string ImportFile(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path).Trim().TrimStart('.').Trim();
+        var text = File.ReadAllText(path);
+        var preset = Path.GetExtension(path).Equals(".peace", StringComparison.OrdinalIgnoreCase)
+            ? PeaceImporter.Parse(name, text)
+            : ApoFormat.Parse(name, text);
+        var saved = Presets.SaveAsNew(preset);
+        Log.Info("preset_imported", ("file", path), ("name", saved), ("filters", preset.Filters.Count));
+        return saved;
+    }
+
+    /// <returns>The name the preset was saved under.</returns>
+    public string AddPreset(EqPreset preset) => Presets.SaveAsNew(preset);
+
+    /// <summary>Moves a preset to the Recycle Bin; if it was active, the EQ is switched to no preset.</summary>
+    public void DeletePreset(string name)
+    {
+        Presets.Delete(name);
+        Log.Info("preset_deleted", ("name", name));
+        if (IsFavorite(name)) SetFavorite(name, false);
+        if (string.Equals(Settings.Preset, name, StringComparison.OrdinalIgnoreCase))
+            SelectPreset(null);
+    }
+
+    /// <summary>Saves a setting that does not change what Equalizer APO applies.</summary>
+    /// <exception cref="IOException">Saving the settings failed.</exception>
+    public void SaveSettings() => Settings.Save(_settingsPath);
+
+    /// <summary>
+    /// Returns the system to how it was before this app: Equalizer APO's config restored, startup entry removed,
+    /// settings deleted. Presets are kept. Raises <see cref="ResetDone"/>.
+    /// </summary>
+    /// <exception cref="IOException">A file could not be restored or deleted.</exception>
+    /// <exception cref="UnauthorizedAccessException">No write access to a file.</exception>
+    public void Reset()
+    {
+        if (Apo is not null) ApoConfig.Restore(Apo);
+        Startup.Set(enabled: false, minimized: false);
+        File.Delete(_settingsPath);
+        Log.Info("reset");
+        ResetDone?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void SaveAndApply()
+    {
+        Settings.Save(_settingsPath);
+        Apply();
+    }
+
+    private string BuildOwnFile()
+    {
+        EqPreset? preset = Settings.Preset is { } name && Presets.Exists(name) ? Presets.Load(name) : null;
+        var devices = Devices.Where(d => IsSelected(d.Id)).ToList();
+        return ApoConfig.BuildOwnFile(preset, devices, Settings.Enabled);
+    }
+}

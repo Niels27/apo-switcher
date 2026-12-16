@@ -1,0 +1,45 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet test -c Release
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          $common = 'src/ApoSwitcher', '-c', 'Release', '-r', 'win-x64', '-p:PublishSingleFile=true', '-p:DebugType=none'
+          dotnet publish @common --self-contained true -p:EnableCompressionInSingleFile=true -o out/full
+          dotnet publish @common --self-contained false -o out/small
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item out/full/ApoSwitcher.exe dist/ApoSwitcher.exe
+          Copy-Item out/small/ApoSwitcher.exe dist/ApoSwitcher-small.exe
+          Get-FileHash dist/*.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ApoSwitcher
+          path: dist/
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME dist/ApoSwitcher.exe dist/ApoSwitcher-small.exe dist/SHA256SUMS.txt --generate-notes
