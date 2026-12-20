@@ -10,7 +10,7 @@
     <RootNamespace>ApoSwitcher</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>APO Switcher</Product>
     <Description>A small tray app that switches Equalizer APO presets.</Description>
     <!-- WFO1000 is about designer serialization; the UI is built in code, never in the designer. -->
