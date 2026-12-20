@@ -22,7 +22,6 @@ internal sealed class TrayApp : ApplicationContext
     private HashSet<string> _lastProblems = new();
     private MainForm? _form;
     private bool _exiting;
-    private bool _toldAboutTray;
 
     /// <param name="controller">App state and actions.</param>
     /// <param name="startHidden">Start in the tray without opening the window (used at Windows startup).</param>
@@ -93,15 +92,7 @@ internal sealed class TrayApp : ApplicationContext
         // Closing the window disposes it, so the tray process stays small; the next Open builds a new one.
         if (_exiting || e.CloseReason != CloseReason.UserClosing) return;
         if (!_c.Settings.CloseToTray)
-        {
             _ui.Post(_ => ExitApp(), null); // After the window has closed.
-            return;
-        }
-        if (!_toldAboutTray && _c.Settings.Notifications)
-        {
-            _toldAboutTray = true;
-            _tray.ShowBalloonTip(4000, "APO Switcher is still running", "It stays in the tray to switch presets and warn you if the EQ stops working. Right-click the icon to exit. Settings has an option to exit on close.", ToolTipIcon.Info);
-        }
     }
 
     private void BuildMenu()
