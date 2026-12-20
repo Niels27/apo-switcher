@@ -25,6 +25,9 @@ internal static class Theme
     });
 #pragma warning restore WFO5001
 
+    /// <summary>Text color on the selection color. SystemColors.HighlightText is black on blue in dark mode.</summary>
+    public static Color SelectedText => SystemColors.Highlight.GetBrightness() < 0.6 ? Color.White : Color.Black;
+
     /// <summary>Mixes <paramref name="amount"/> (0..1) of <paramref name="b"/> into <paramref name="a"/>.</summary>
     public static Color Blend(Color a, Color b, double amount) => Color.FromArgb(
         (int)(a.R + (b.R - a.R) * amount), (int)(a.G + (b.G - a.G) * amount), (int)(a.B + (b.B - a.B) * amount));
@@ -63,6 +66,17 @@ internal static class Theme
     public static Label Caption(string text) =>
         new() { Text = text, AutoSize = true, Font = new Font(UiFont, FontStyle.Bold), Margin = new Padding(0, 6, 0, 4) };
 
+    /// <summary>A caption one size up, for the headings at the top of the window.</summary>
+    public static Label Heading(string text)
+    {
+        var heading = Caption(text);
+        heading.Font = LargerFont(FontStyle.Bold);
+        return heading;
+    }
+
+    /// <summary>The UI font, one point larger.</summary>
+    public static Font LargerFont(FontStyle style) => new(UiFont.FontFamily, UiFont.SizeInPoints + 1, style);
+
     public static Button TextButton(string text, EventHandler onClick)
     {
         var button = new Button { Text = text, AutoSize = true, Margin = new Padding(0, 2, 6, 2), Padding = new Padding(6, 0, 6, 0) };
@@ -70,20 +84,10 @@ internal static class Theme
         return button;
     }
 
-    /// <summary>A borderless square button showing one Windows icon glyph, with a tooltip saying what it does.</summary>
+    /// <summary>An <see cref="UI.IconButton"/> showing one Windows icon glyph, with a tooltip saying what it does.</summary>
     public static Button IconButton(string glyph, string tooltip, ToolTip tips, EventHandler? onClick)
     {
-        var button = new Button
-        {
-            Text = glyph,
-            Font = new Font(IconFontName, 11f),
-            FlatStyle = FlatStyle.Flat,
-            Size = new Size(30, 28),
-            Margin = new Padding(0, 2, 0, 2),
-            AccessibleName = tooltip,
-            Cursor = Cursors.Hand,
-        };
-        button.FlatAppearance.BorderSize = 0;
+        var button = new IconButton { Text = glyph, Font = new Font(IconFontName, 11f), AccessibleName = tooltip };
         tips.SetToolTip(button, tooltip);
         if (onClick is not null) button.Click += onClick;
         return button;

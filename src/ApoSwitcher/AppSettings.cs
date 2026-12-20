@@ -22,6 +22,12 @@ internal sealed class AppSettings
     /// <summary>Starred preset names, listed first in the preset menus.</summary>
     public List<string> Favorites { get; set; } = new();
 
+    /// <summary>Preset names in the order the user dragged them into. Presets missing here come last.</summary>
+    public List<string> PresetOrder { get; set; } = new();
+
+    /// <summary>The last sort chosen: by date added (true) or name (false); null after dragging a preset.</summary>
+    public bool? SortedByDate { get; set; } = false;
+
     /// <summary>Show a Windows notification when the EQ stops working.</summary>
     public bool Notifications { get; set; } = true;
 

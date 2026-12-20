@@ -14,7 +14,8 @@ internal sealed class HelpForm : Form
         "Changes apply instantly. Closing the window keeps APO Switcher in the tray, where you can switch " +
         "presets. Every minute it checks that the EQ still works and notifies you if a Windows update or " +
         "another program broke it.\n\n" +
-        "In the preset list, click a star to keep a preset on top, or the ✕ to remove it.";
+        "In the preset list, click a star to keep a preset on top, the ✕ to remove it, or drag presets " +
+        "to reorder them. Two buttons above the list sort by date added or name. The arrow keys switch presets, which makes comparing two quick.";
 
     /// <param name="openPresets">Opens the presets folder.</param>
     public HelpForm(Action openPresets)
@@ -33,7 +34,7 @@ internal sealed class HelpForm : Form
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
         var body = new Label { Text = Body, AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 12) };
-        var presets = new LinkLabel { Text = "Open presets folder", AutoSize = true, Anchor = AnchorStyles.Left };
+        var presets = new LinkLabel { Text = "Open presets folder", AutoSize = true, LinkColor = Theme.Accent, ActiveLinkColor = Theme.Accent, Anchor = AnchorStyles.Left };
         presets.LinkClicked += (_, _) => openPresets();
         var version = new Label { Text = $"Version {Application.ProductVersion.Split('+')[0]}", AutoSize = true, ForeColor = SystemColors.GrayText, Anchor = AnchorStyles.Left };
         var ok = new Button { Text = "OK", AutoSize = true, DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right };

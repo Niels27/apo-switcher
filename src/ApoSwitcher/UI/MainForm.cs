@@ -12,11 +12,17 @@ namespace ApoSwitcher.UI;
 internal sealed class MainForm : Form
 {
     private const string SetupLinkText = "Set up devices in Equalizer APO…";
+    private const string DownloadLinkText = "Download Equalizer APO";
+    private const int PresetColumnWidth = 250;
+    private const string DownloadUrl = "https://sourceforge.net/projects/equalizerapo/";
 
     private readonly EqController _c;
     private readonly AutoEqClient _autoEq;
     private readonly ToolTip _tips = new();
-    private readonly PresetComboBox _preset = new() { Dock = DockStyle.Fill, Margin = new Padding(0, 3, 6, 3) };
+    private readonly PresetListBox _presets = new() { Dock = DockStyle.Fill, AccessibleName = "Presets" };
+    private readonly SortButton _sortByDate = new(byDate: true);
+    private readonly SortButton _sortByName = new(byDate: false);
+    private readonly Label _title = Theme.Heading("");
     private readonly ToggleSwitch _enabled = new() { OnText = "EQ on", OffText = "EQ off", AccessibleName = "EQ", Margin = new Padding(0, 2, 0, 2) };
     private readonly EqCurveView _curve = new() { Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 2) };
     private readonly Label _summary = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 0, 0, 4) };
@@ -24,15 +30,16 @@ internal sealed class MainForm : Form
     {
         View = View.Details, CheckBoxes = true, FullRowSelect = true, Dock = DockStyle.Fill,
         HeaderStyle = ColumnHeaderStyle.Nonclickable, MultiSelect = false, ShowItemToolTips = true,
+        Margin = new Padding(0, 3, 0, 3),
     };
-    private readonly LinkLabel _setup = new() { AutoSize = true, Margin = new Padding(0, 6, 0, 0), Visible = false };
-    private readonly Label _status = new() { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 6, 0) };
+    private readonly LinkLabel _setup = new() { AutoSize = true, LinkColor = Theme.Accent, ActiveLinkColor = Theme.Accent, Margin = new Padding(0, 6, 0, 0) };
+    private readonly Label _status = new() { AutoSize = true, UseMnemonic = false, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 6, 0) };
     private readonly Button _repair = new() { Text = "Repair", AutoSize = true, Visible = false, Margin = new Padding(0, 4, 0, 0) };
-    private readonly CheckBox _startup = new() { Text = "Start with Windows", AutoSize = true, Margin = new Padding(0, 8, 16, 0) };
-    private readonly CheckBox _startMinimized = new() { Text = "Start minimized to tray", AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
+    private readonly LargeCheckBox _startup = new() { Text = "Start with Windows", Margin = new Padding(0, 3, 16, 3) };
+    private readonly LargeCheckBox _startMinimized = new() { Text = "Start minimized to tray", Margin = new Padding(0, 3, 0, 3) };
+    private Font? _bold;
     private bool _populating;
     private bool _deviceSyncQueued;
-    private bool _favoritesChanged;
 
     /// <summary>Raised after the theme setting changed; the window must be recreated to use it.</summary>
     public event EventHandler? ThemeChanged;
@@ -51,54 +58,40 @@ internal sealed class MainForm : Form
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Theme.CreateOnPointerScreen(this);
-        ClientSize = new Size(790, 576);
-        MinimumSize = new Size(620, 500);
+        ClientSize = new Size(900, 600);
+        MinimumSize = new Size(800, 520);
         Padding = new Padding(16, 12, 16, 14);
 
-        _devices.Columns.Add("Playback device", 500);
+        _title.AutoSize = false;
+        _title.AutoEllipsis = true;
+        _title.UseMnemonic = false;
+        _title.TextAlign = ContentAlignment.BottomLeft; // Level with the "Presets" caption.
+        _title.Height = 22;
+        _devices.Columns.Add("Playback device", 400);
         _devices.Columns.Add("Status", 140);
-        _setup.Text = "A device is missing or not set up? " + SetupLinkText;
-        _setup.LinkArea = new LinkArea(_setup.Text.Length - SetupLinkText.Length, SetupLinkText.Length);
-        _tips.SetToolTip(_setup, "Opens Equalizer APO's own Configurator (asks for admin rights). Tick your devices there, then restart Windows.");
         _tips.SetToolTip(_startup, "Runs APO Switcher when you sign in, so it can warn you when the EQ stops working.");
         _tips.SetToolTip(_startMinimized, "At sign-in, start hidden in the tray instead of opening this window.");
         _tips.SetToolTip(_repair, "Point Equalizer APO's config back to APO Switcher's preset.");
 
-        var rows = new[]
-        {
-            HeaderRow(Theme.Caption("Preset"), _enabled),
-            PresetRow(),
-            _curve,
-            _summary,
-            HeaderRow(Theme.Caption("Apply to"), Theme.IconButton(Theme.RefreshGlyph, "Refresh the device list", _tips, (_, _) => Populate())),
-            _devices,
-            _setup,
-            StatusRow(),
-            StartupRow(),
-        };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1 };
-        foreach (var row in rows)
-        {
-            layout.Controls.Add(row);
-            // The curve and the device list share the spare height; everything else takes what it needs.
-            layout.RowStyles.Add(row == _curve || row == _devices ? new RowStyle(SizeType.Percent, 50) : new RowStyle(SizeType.AutoSize));
-        }
-        Controls.Add(layout);
+        Controls.Add(WindowGrid());
 
-        _preset.IsFavorite = _c.IsFavorite;
-        _preset.FavoriteClicked += (_, name) => ToggleFavorite(name);
-        _preset.DeleteClicked += (_, name) => DeletePreset(name);
-        _preset.DropDownClosed += (_, _) => { if (_favoritesChanged) { _favoritesChanged = false; Populate(); } };
-        _tips.SetToolTip(_preset, "Open the list to star presets (starred ones stay on top) or remove them with ✕.");
-        _preset.SelectedIndexChanged += (_, _) => { if (!_populating) Do("select_preset", () => _c.SelectPreset(_preset.SelectedItem as string)); };
+        _presets.IsFavorite = _c.IsFavorite;
+        _presets.FavoriteClicked += (_, name) => Do("toggle_favorite", () => _c.SetFavorite(name, !_c.IsFavorite(name)));
+        _presets.DeleteClicked += (_, name) => DeletePreset(name);
+        _presets.Moved += (_, move) => Do("move_preset", () => _c.MovePreset(move.Name, move.Index));
+        _presets.SelectedIndexChanged += (_, _) => { if (!_populating) Do("select_preset", () => _c.SelectPreset(_presets.SelectedItem as string)); };
         _enabled.CheckedChanged += (_, _) => { if (!_populating) Do("toggle_enabled", () => _c.SetEnabled(_enabled.Checked)); };
         _devices.ItemChecked += (_, _) => QueueDeviceSync();
         _devices.Resize += (_, _) => FitColumns();
-        _setup.LinkClicked += async (_, _) => await SetUpDevicesAsync();
+        _setup.LinkClicked += async (_, _) =>
+        {
+            if (_c.Apo is null) OpenInShell(DownloadUrl);
+            else await SetUpDevicesAsync();
+        };
         _repair.Click += (_, _) => Do("repair", _c.Apply);
         _startup.CheckedChanged += (_, _) => { if (!_populating) Do("toggle_startup", () => Startup.Set(_startup.Checked, _startMinimized.Checked)); };
         _startMinimized.CheckedChanged += (_, _) => { if (!_populating) Do("toggle_start_minimized", () => Startup.Set(_startup.Checked, _startMinimized.Checked)); };
-        FormClosed += (_, _) => _tips.Dispose();
+        FormClosed += (_, _) => { _tips.Dispose(); _bold?.Dispose(); };
         ResumeLayout(false);
         PerformLayout();
     }
@@ -107,6 +100,7 @@ internal sealed class MainForm : Form
     {
         base.OnLoad(e);
         Theme.CenterOn(this, Screen.FromControl(this).WorkingArea);
+        ActiveControl = _presets; // The arrow keys switch presets right away.
     }
 
     /// <summary>Reloads everything shown from the controller (presets, curve, devices, status).</summary>
@@ -117,12 +111,7 @@ internal sealed class MainForm : Form
         {
             _c.RefreshDevices();
 
-            _preset.BeginUpdate();
-            _preset.Items.Clear();
-            foreach (var name in _c.OrderedPresetNames())
-                _preset.Items.Add(name);
-            _preset.SelectedItem = _c.Settings.Preset;
-            _preset.EndUpdate();
+            ShowPresets();
 
             _enabled.Checked = _c.Settings.Enabled;
             ShowCurve();
@@ -174,12 +163,32 @@ internal sealed class MainForm : Form
         }
     }
 
+    private void ShowPresets()
+    {
+        var names = _c.OrderedPresetNames();
+        // Refilling scrolls the list back to the top, so it is only done when something moved.
+        if (!names.SequenceEqual(_presets.Items.Cast<string>()))
+        {
+            var top = _presets.TopIndex;
+            _presets.BeginUpdate();
+            _presets.Items.Clear();
+            _presets.Items.AddRange(names.ToArray<object>());
+            if (names.Count > 0) _presets.TopIndex = Math.Clamp(top, 0, names.Count - 1);
+            _presets.EndUpdate();
+        }
+        _presets.SelectedIndex = _c.Settings.Preset is { } preset ? _presets.FindStringExact(preset) : -1;
+        _presets.Invalidate();
+        _sortByDate.Reversed = _c.SortReversed(byDate: true);
+        _sortByName.Reversed = _c.SortReversed(byDate: false);
+        _title.Text = _presets.SelectedItem as string ?? "No preset selected";
+    }
+
     private void ShowCurve()
     {
         var preset = _c.LoadSelectedPreset();
         _curve.Preset = preset;
         _curve.Dimmed = !_c.Settings.Enabled;
-        _curve.EmptyText = _preset.Items.Count == 0 ? "Add a preset with Import or Find online" : "No preset selected";
+        _curve.EmptyText = _presets.Items.Count == 0 ? "Add a preset with Import or Find online" : "No preset selected";
         _summary.Text = preset is null ? "" : Theme.Summary(preset) + (_c.Settings.Enabled ? "" : " · EQ is off");
     }
 
@@ -190,13 +199,15 @@ internal sealed class MainForm : Form
         foreach (var device in _c.VisibleDevices)
         {
             var problem = HealthCheck.DeviceProblem(device);
+            var isDefault = device.Id.Equals(_c.DefaultDeviceId, StringComparison.OrdinalIgnoreCase);
             var item = new ListViewItem(new[] { device.DisplayName, HealthCheck.DeviceStatus(device) })
             {
                 Tag = device.Id,
                 Checked = _c.IsSelected(device.Id),
                 UseItemStyleForSubItems = false,
-                ToolTipText = problem ?? "",
+                ToolTipText = problem ?? (isDefault ? "Windows' default playback device" : ""),
             };
+            if (isDefault) item.Font = BoldFont();
             item.SubItems[1].ForeColor = !device.IsActive ? SystemColors.GrayText
                 : problem is null ? Theme.Good
                 : HealthCheck.WaitingForRestart(device) ? Theme.Warn
@@ -205,12 +216,35 @@ internal sealed class MainForm : Form
         }
         _devices.EndUpdate();
         FitColumns();
-        _setup.Visible = _c.Apo is not null;
+        ShowSetupLink();
+    }
+
+    /// <summary>The list's font in bold, recreated when the list's font changes (e.g. after a DPI change).</summary>
+    private Font BoldFont()
+    {
+        if (_bold is null || _bold.Size != _devices.Font.Size)
+        {
+            _bold?.Dispose();
+            _bold = new Font(_devices.Font, FontStyle.Bold);
+        }
+        return _bold;
+    }
+
+    /// <summary>Below the device list: a link to set up devices in Equalizer APO, or to download it when it is missing.</summary>
+    private void ShowSetupLink()
+    {
+        var (text, link, tip) = _c.Apo is null
+            ? ("Equalizer APO is not installed. ", DownloadLinkText, "Opens Equalizer APO's download page. Install it, then restart Windows.")
+            : ("A device is missing or not set up? ", SetupLinkText, "Opens Equalizer APO's own Configurator (asks for admin rights). Tick your devices there, then restart Windows.");
+        _setup.Text = text + link;
+        _setup.LinkArea = new LinkArea(text.Length, link.Length);
+        _tips.SetToolTip(_setup, tip);
     }
 
     private static Control HeaderRow(Control left, Control right)
     {
-        var row = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Margin = Padding.Empty };
+        // Without GrowAndShrink a panel never gets smaller than WinForms' default 200 x 100.
+        var row = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, Margin = Padding.Empty };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         left.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
@@ -220,14 +254,89 @@ internal sealed class MainForm : Form
         return row;
     }
 
-    private Control PresetRow()
+    /// <summary>Caption of the preset list with the two sort buttons.</summary>
+    private Control PresetHeader()
     {
-        var row = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Margin = Padding.Empty };
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        row.Controls.Add(_preset);
-        row.Controls.Add(Theme.TextButton("Import…", ImportClicked));
-        row.Controls.Add(Theme.TextButton("Find online…", FindOnlineClicked));
+        var sorts = new FlowLayoutPanel { AutoSize = true, Margin = Padding.Empty, WrapContents = false };
+        AddSort(_sortByDate, "Sort by date added", byDate: true);
+        AddSort(_sortByName, "Sort by name", byDate: false);
+        return HeaderRow(Theme.Heading("Presets"), sorts);
+
+        void AddSort(SortButton button, string text, bool byDate)
+        {
+            button.AccessibleName = text;
+            _tips.SetToolTip(button, text + " (click again to reverse)");
+            button.Click += (_, _) => Do("sort_presets", () => _c.SortPresets(byDate));
+            sorts.Controls.Add(button);
+        }
+    }
+
+    private Control PresetButtons()
+    {
+        var row = new TableLayoutPanel { ColumnCount = 2 };
+        foreach (var button in new[] { Theme.TextButton("Import…", ImportClicked), Theme.TextButton("Find online…", FindOnlineClicked) })
+        {
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            button.AutoSize = false; // An auto-sized button would not shrink to the row.
+            button.Dock = DockStyle.Fill;
+            button.Margin = row.Controls.Count == 0 ? new Padding(0, 0, 3, 0) : new Padding(3, 0, 0, 0);
+            row.Controls.Add(button);
+        }
         return row;
+    }
+
+    /// <summary>The right side between header and footer. The curve and the device list share the spare height.</summary>
+    private Control Details()
+    {
+        var rows = new[]
+        {
+            _curve,
+            _summary,
+            HeaderRow(Theme.Caption("Apply to"), Theme.IconButton(Theme.RefreshGlyph, "Refresh the device list", _tips, (_, _) => Populate())),
+            _devices,
+            _setup,
+            StatusRow(),
+        };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Margin = Padding.Empty };
+        foreach (var row in rows)
+        {
+            layout.Controls.Add(row);
+            layout.RowStyles.Add(row == _curve || row == _devices ? new RowStyle(SizeType.Percent, 50) : new RowStyle(SizeType.AutoSize));
+        }
+        return layout;
+    }
+
+    /// <summary>One grid for both sides, so the preset list lines up with the curve above and the footer below.</summary>
+    private Control WindowGrid()
+    {
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 3 };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PresetColumnWidth));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 16));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+
+        var title = HeaderRow(_title, _enabled);
+        _title.Anchor |= AnchorStyles.Right;
+        var presetHeader = PresetHeader();
+        title.Dock = presetHeader.Dock = DockStyle.Fill;
+        var (buttons, startup) = (PresetButtons(), StartupRow());
+        foreach (var footer in new[] { buttons, startup })
+        {
+            footer.Dock = DockStyle.Fill;
+            footer.Margin = new Padding(0, 10, 0, 0);
+        }
+
+        grid.Controls.Add(presetHeader, 0, 0);
+        grid.Controls.Add(title, 2, 0);
+        var frame = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 0), Padding = new Padding(1), BackColor = Theme.Muted };
+        frame.Controls.Add(_presets);
+        grid.Controls.Add(frame, 0, 1);
+        grid.Controls.Add(Details(), 2, 1);
+        grid.Controls.Add(buttons, 0, 2);
+        grid.Controls.Add(startup, 2, 2);
+        return grid;
     }
 
     /// <summary>Startup options on the left; help and the settings menu on the right.</summary>
@@ -237,13 +346,15 @@ internal sealed class MainForm : Form
         options.Controls.Add(_startup);
         options.Controls.Add(_startMinimized);
 
-        var icons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 4, 0, 0), WrapContents = false };
+        var icons = new FlowLayoutPanel { AutoSize = true, Margin = Padding.Empty, WrapContents = false };
         icons.Controls.Add(Theme.IconButton(Theme.HelpGlyph, "How it works", _tips, (_, _) => ShowHelp()));
         var settings = Theme.IconButton(Theme.SettingsGlyph, "Settings", _tips, null);
         settings.Click += (_, _) => SettingsMenu().Show(settings, new Point(settings.Width, settings.Height), ToolStripDropDownDirection.AboveLeft);
         icons.Controls.Add(settings);
 
-        return HeaderRow(options, icons);
+        var row = HeaderRow(options, icons);
+        options.Anchor = AnchorStyles.Left; // Centered on the icons.
+        return row;
     }
 
     /// <summary>The settings menu, rebuilt each time so its checkmarks are current.</summary>
@@ -289,12 +400,27 @@ internal sealed class MainForm : Form
         try
         {
             Directory.CreateDirectory(folder);
-            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Error("open_folder_failed", ex, ("folder", folder));
             MessageBox.Show(this, $"Could not open {folder}: {ex.Message}", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        OpenInShell(folder);
+    }
+
+    /// <summary>Opens a folder in Explorer or a web page in the default browser.</summary>
+    private void OpenInShell(string target)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Win32Exception ex)
+        {
+            Log.Error("open_failed", ex, ("target", target));
+            MessageBox.Show(this, $"Could not open {target}: {ex.Message}", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -387,24 +513,6 @@ internal sealed class MainForm : Form
         using var dialog = new OnlineSearchForm(_autoEq);
         if (dialog.ShowDialog(this) == DialogResult.OK && dialog.Result is { } preset)
             Do("add_online_preset", () => _c.SelectPreset(_c.AddPreset(preset)));
-    }
-
-    /// <summary>
-    /// Stars or unstars a preset from the open dropdown. The list is re-sorted when it closes, so rows do not
-    /// jump under the pointer while it is open.
-    /// </summary>
-    private void ToggleFavorite(string name)
-    {
-        try
-        {
-            _c.SetFavorite(name, !_c.IsFavorite(name));
-            _favoritesChanged = true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Error("toggle_favorite_failed", ex, ("name", name));
-            MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
     }
 
     private void DeletePreset(string name)

@@ -6,13 +6,13 @@ EQ preset, tick the devices it applies to, done. It also tells you when a Window
 It replaces Peace for the common case: one or two correction presets, like oratory1990's, that you just want
 applied. You get a preset list, the response curve and a device list. There is no filter editor or mixer.
 
-![Main window with the preset list open](docs/main.png)
+![Main window with the preset list, response curve and device list](docs/main.png)
 
 ![Browsing the AutoEq database](docs/find-online.png)
 
 ## Features
 
-- Switch presets from the window or the tray menu. Star favorites to keep them on top.
+- Switch presets from the window or the tray menu. Star favorites to keep them on top, drag to reorder, or sort by name or date added.
 - Import Peace `.peace` files and APO/AutoEq `ParametricEQ.txt` files.
 - Find online: browse the whole [AutoEq](https://github.com/jaakkopasanen/AutoEq) database (including
   oratory1990's measurements), preview a preset's curve and filters, add it in one click.

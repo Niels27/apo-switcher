@@ -36,6 +36,9 @@ internal sealed class EqController
     public ApoInstall? Apo { get; private set; }
     public IReadOnlyList<AudioDevice> Devices { get; private set; } = Array.Empty<AudioDevice>();
 
+    /// <summary>Endpoint GUID of Windows' default playback device, or null when unknown.</summary>
+    public string? DefaultDeviceId { get; private set; }
+
     /// <summary>Raised after a successful apply.</summary>
     public event EventHandler? Applied;
 
@@ -50,9 +53,53 @@ internal sealed class EqController
 
     public bool IsFavorite(string preset) => Settings.Favorites.Contains(preset, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Preset names for menus: starred ones first, each group in alphabetical order.</summary>
+    /// <summary>Preset names for menus: starred ones first, each group in the user's own order, then alphabetical.</summary>
     public IReadOnlyList<string> OrderedPresetNames() =>
-        Presets.ListNames().OrderBy(n => IsFavorite(n) ? 0 : 1).ThenBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        Presets.ListNames().OrderBy(n => IsFavorite(n) ? 0 : 1).ThenBy(OrderIndex).ThenBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+
+    private int OrderIndex(string preset)
+    {
+        var index = Settings.PresetOrder.FindIndex(p => p.Equals(preset, StringComparison.OrdinalIgnoreCase));
+        return index < 0 ? int.MaxValue : index;
+    }
+
+    /// <summary>Moves a preset to row <paramref name="index"/> of <see cref="OrderedPresetNames"/>.</summary>
+    /// <exception cref="IOException">Saving the settings failed.</exception>
+    public void MovePreset(string preset, int index)
+    {
+        var names = OrderedPresetNames().ToList();
+        if (!names.Remove(preset)) return;
+        names.Insert(Math.Clamp(index, 0, names.Count), preset);
+        Settings.PresetOrder = names;
+        Settings.SortedByDate = null;
+        Settings.Save(_settingsPath);
+    }
+
+    /// <summary>Sorts the presets by name (A to Z) or date added (newest first); sorting again reverses it. Starred ones stay on top.</summary>
+    /// <exception cref="IOException">Saving the settings failed.</exception>
+    public void SortPresets(bool byDate)
+    {
+        Settings.PresetOrder = SortedNames(byDate, reversed: SortReversed(byDate) == false);
+        Settings.SortedByDate = byDate;
+        Settings.Save(_settingsPath);
+    }
+
+    /// <summary>Whether the presets are sorted this way (false) or in reverse (true); null when they are in another order.</summary>
+    public bool? SortReversed(bool byDate)
+    {
+        if (Settings.SortedByDate != byDate) return null;
+        var current = OrderedPresetNames();
+        if (current.SequenceEqual(SortedNames(byDate, reversed: false))) return false;
+        return current.SequenceEqual(SortedNames(byDate, reversed: true)) ? true : null;
+    }
+
+    private List<string> SortedNames(bool byDate, bool reversed)
+    {
+        var names = Presets.ListNames().AsEnumerable();
+        if (byDate) names = names.OrderByDescending(Presets.AddedAt);
+        if (reversed) names = names.Reverse();
+        return names.OrderBy(n => IsFavorite(n) ? 0 : 1).ToList();
+    }
 
     /// <summary>Stars or unstars a preset. Only the menu order changes, so nothing is applied.</summary>
     /// <exception cref="IOException">Saving the settings failed.</exception>
@@ -63,7 +110,7 @@ internal sealed class EqController
         Settings.Save(_settingsPath);
     }
 
-    /// <summary>Re-reads the APO installation and the device list from the registry.</summary>
+    /// <summary>Re-reads the APO installation, the device list and the default device.</summary>
     public void RefreshDevices()
     {
         Apo = ApoInstall.Find();
@@ -76,6 +123,7 @@ internal sealed class EqController
             Log.Error("devices_unavailable", ex);
             Devices = Array.Empty<AudioDevice>();
         }
+        DefaultDeviceId = AudioDevices.DefaultPlaybackId();
     }
 
     public void SelectPreset(string? name)

@@ -179,3 +179,14 @@ public class HealthCheckTests : IDisposable
     public void Detects_apo_not_installed() =>
         Assert.Contains("not installed", Assert.Single(HealthCheck.Run(null, Array.Empty<AudioDevice>(), Array.Empty<string>(), true, "").Problems));
 }
+
+public class AudioDevicesTests
+{
+    [Fact]
+    public void Default_playback_device_is_a_guid_or_unknown()
+    {
+        // Machines without audio devices (such as CI runners) have no default device.
+        var id = AudioDevices.DefaultPlaybackId();
+        Assert.True(id is null || Guid.TryParse(id, out _), $"Unexpected id: {id}");
+    }
+}

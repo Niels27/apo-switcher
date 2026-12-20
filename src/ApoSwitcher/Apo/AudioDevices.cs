@@ -103,6 +103,45 @@ public static class AudioDevices
         }
     }
 
+    /// <summary>The endpoint GUID of Windows' default playback device, or null when there is none or it cannot be read (logged).</summary>
+    public static string? DefaultPlaybackId()
+    {
+        try
+        {
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+            var id = enumerator.GetDefaultAudioEndpoint(DataFlowRender, RoleConsole).GetId();
+            // Core Audio ids look like "{0.0.0.00000000}.{endpoint guid}"; the registry uses only the GUID.
+            return id[(id.LastIndexOf('.') + 1)..];
+        }
+        catch (COMException ex)
+        {
+            Log.Warn("default_device_unreadable", ("error", ex.Message));
+            return null;
+        }
+    }
+
+    private const int DataFlowRender = 0;
+    private const int RoleConsole = 0;
+
+    [ComImport, Guid("bcde0395-e52f-467c-8e3d-c4579291692e")]
+    private class MMDeviceEnumerator;
+
+    // Only the methods up to the one used are declared; earlier ones hold their vtable slot and are never called.
+    [ComImport, Guid("a95664d2-9614-4f35-a746-de8db63617e6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceEnumerator
+    {
+        void EnumAudioEndpoints();
+        IMMDevice GetDefaultAudioEndpoint(int dataFlow, int role);
+    }
+
+    [ComImport, Guid("d666063f-1587-4e43-81f1-b948e807363f"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDevice
+    {
+        void Activate();
+        void OpenPropertyStore();
+        [return: MarshalAs(UnmanagedType.LPWStr)] string GetId();
+    }
+
     /// <summary>A registry key's last-write time, which .NET's RegistryKey does not expose.</summary>
     /// <exception cref="Win32Exception">The key's information could not be queried.</exception>
     private static DateTime LastWriteTimeUtc(RegistryKey key)

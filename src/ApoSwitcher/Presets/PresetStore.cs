@@ -27,6 +27,9 @@ public sealed class PresetStore
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+    /// <summary>When the preset's file was created in the folder.</summary>
+    public DateTime AddedAt(string name) => File.GetCreationTimeUtc(PathFor(name));
+
     public bool Exists(string name) => File.Exists(PathFor(name));
 
     /// <summary>Loads and validates a preset.</summary>
