@@ -1,16 +1,18 @@
-using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 
 namespace ApoSwitcher.UI;
 
-/// <summary>A context menu in the style of Windows 11: roomy rows, rounded highlight and corners, light or dark.</summary>
+/// <summary>A flat context menu with roomy rows, light or dark. Corners are square, or barely rounded on Windows 11.</summary>
 internal sealed class FlatMenu : ContextMenuStrip
 {
-    public FlatMenu()
+    private readonly bool _softCorners;
+
+    public FlatMenu(bool softCorners = false)
     {
+        _softCorners = softCorners;
         Font = Theme.UiFont;
         Padding = new Padding(0, 5, 0, 5);
-        Renderer = new FlatRenderer();
+        Renderer = new FlatRenderer(softCorners);
     }
 
     protected override void OnItemAdded(ToolStripItemEventArgs e)
@@ -22,29 +24,29 @@ internal sealed class FlatMenu : ContextMenuStrip
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        RoundCorners(this);
+        SetCorners(this);
     }
 
-    private static void Style(ToolStripMenuItem item)
+    private void Style(ToolStripMenuItem item)
     {
         item.Padding = new Padding(0, 4, 0, 4);
         if (!item.HasDropDownItems) return;
         foreach (var child in item.DropDownItems.OfType<ToolStripMenuItem>()) Style(child);
-        item.DropDown.HandleCreated += (_, _) => RoundCorners(item.DropDown);
+        item.DropDown.HandleCreated += (_, _) => SetCorners(item.DropDown);
     }
 
-    /// <summary>Windows 11 rounds the window and adds its own border; Windows 10 ignores the request.</summary>
-    private static void RoundCorners(Control menu)
+    /// <summary>Windows 11 draws the corners, with its own border when they are rounded; Windows 10 ignores the request.</summary>
+    private void SetCorners(Control menu)
     {
-        const int cornerPreference = 33, round = 2;
-        var value = round;
+        const int cornerPreference = 33, square = 1, roundSmall = 3;
+        var value = _softCorners ? roundSmall : square;
         _ = DwmSetWindowAttribute(menu.Handle, cornerPreference, ref value, sizeof(int));
     }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-    private sealed class FlatRenderer : ToolStripRenderer
+    private sealed class FlatRenderer(bool softCorners) : ToolStripRenderer
     {
         private const string CheckGlyph = "\uE73E", ChevronGlyph = "\uE76C"; // Segoe MDL2 Assets
         private static readonly bool IsWindows11 = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
@@ -53,7 +55,7 @@ internal sealed class FlatMenu : ContextMenuStrip
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
-            if (IsWindows11) return;
+            if (softCorners && IsWindows11) return;
             using var pen = new Pen(Theme.Blend(Theme.MenuBackground, SystemColors.ControlText, 0.25));
             e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
         }
@@ -62,14 +64,13 @@ internal sealed class FlatMenu : ContextMenuStrip
         {
             if (!e.Item.Enabled || !(e.Item.Selected || e.Item.Pressed)) return;
             var unit = e.ToolStrip?.DeviceDpi / 96 ?? 1;
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var fill = new SolidBrush(Theme.Blend(Theme.MenuBackground, SystemColors.ControlText, 0.09));
-            e.Graphics.FillRoundedRectangle(fill, new Rectangle(3 * unit, 0, e.Item.Width - 6 * unit, e.Item.Height - 1), new Size(8 * unit, 8 * unit));
+            e.Graphics.FillRectangle(fill, new Rectangle(3 * unit, 0, e.Item.Width - 6 * unit, e.Item.Height));
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            e.TextColor = !e.Item.Enabled ? SystemColors.GrayText : e.Text == Theme.Star ? Theme.StarColor : SystemColors.ControlText;
+            e.TextColor = !e.Item.Enabled ? SystemColors.GrayText : SystemColors.ControlText;
             e.TextRectangle = e.TextRectangle with { Y = 0, Height = e.Item.Height };
             e.TextFormat |= TextFormatFlags.VerticalCenter;
             base.OnRenderItemText(e);

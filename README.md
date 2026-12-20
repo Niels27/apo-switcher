@@ -12,7 +12,8 @@ applied. You get a preset list, the response curve and a device list. There is n
 
 ## Features
 
-- Switch presets from the window or the tray menu. Star favorites to keep them on top, drag to reorder, or sort by name or date added.
+- Switch presets from the window, or your favorites from the tray menu (up to 10). Star a preset to make it a
+  favorite and keep it on top, drag to reorder, or sort by name or date added.
 - Import Peace `.peace` files and APO/AutoEq `ParametricEQ.txt` files.
 - Find online: browse the whole [AutoEq](https://github.com/jaakkopasanen/AutoEq) database (including
   oratory1990's measurements), preview a preset's curve and filters, add it in one click.

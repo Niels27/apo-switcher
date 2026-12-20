@@ -9,6 +9,7 @@ namespace ApoSwitcher.UI;
 /// </summary>
 internal sealed class TrayApp : ApplicationContext
 {
+    private const int MaxMenuPresets = 10;
     private static readonly TimeSpan HealthInterval = TimeSpan.FromSeconds(60);
 
     private readonly EqController _c;
@@ -36,7 +37,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             Icon = AppIcon.Get(SystemInformation.SmallIconSize),
             Text = "APO Switcher",
-            ContextMenuStrip = new FlatMenu(),
+            ContextMenuStrip = new FlatMenu(softCorners: true),
             Visible = true,
         };
         _tray.ContextMenuStrip.Opening += (_, e) =>
@@ -108,19 +109,18 @@ internal sealed class TrayApp : ApplicationContext
         var menu = _tray.ContextMenuStrip!;
         menu.Items.Clear();
 
-        var names = _c.OrderedPresetNames();
+        var names = _c.RecentFavorites(MaxMenuPresets);
         foreach (var name in names)
         {
             var item = new ToolStripMenuItem(name.Replace("&", "&&"))
             {
                 Checked = string.Equals(name, _c.Settings.Preset, StringComparison.OrdinalIgnoreCase),
-                ShortcutKeyDisplayString = _c.IsFavorite(name) ? Theme.Star : null, // Shown at the right edge.
             };
             item.Click += (_, _) => Run("tray_select_preset", () => _c.SelectPreset(name));
             menu.Items.Add(item);
         }
         if (names.Count == 0)
-            menu.Items.Add(new ToolStripMenuItem("No presets yet") { Enabled = false });
+            menu.Items.Add(new ToolStripMenuItem("Star a preset to show it here") { Enabled = false });
 
         menu.Items.Add(new ToolStripSeparator());
         var enabled = new ToolStripMenuItem("EQ on") { Checked = _c.Settings.Enabled };

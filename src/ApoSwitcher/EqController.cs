@@ -57,6 +57,14 @@ internal sealed class EqController
     public IReadOnlyList<string> OrderedPresetNames() =>
         Presets.ListNames().OrderBy(n => IsFavorite(n) ? 0 : 1).ThenBy(OrderIndex).ThenBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
 
+    /// <summary>Starred presets in list order. With more than <paramref name="max"/>, the most recently starred ones.</summary>
+    public IReadOnlyList<string> RecentFavorites(int max)
+    {
+        var starred = OrderedPresetNames().Where(IsFavorite).ToList();
+        var recent = Settings.Favorites.Where(f => starred.Contains(f, StringComparer.OrdinalIgnoreCase)).TakeLast(max).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return starred.Where(recent.Contains).ToList();
+    }
+
     private int OrderIndex(string preset)
     {
         var index = Settings.PresetOrder.FindIndex(p => p.Equals(preset, StringComparison.OrdinalIgnoreCase));

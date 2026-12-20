@@ -14,7 +14,7 @@ internal sealed class HelpForm : Form
         "Changes apply instantly. Closing the window keeps APO Switcher in the tray, where you can switch " +
         "presets; the settings menu can make it exit instead. While it runs, every minute it checks that the EQ still works and notifies you if a Windows update or " +
         "another program broke it.\n\n" +
-        "In the preset list, click a star to keep a preset on top, the trash bin to remove it, or drag presets " +
+        "In the preset list, click a star to keep a preset on top and in the tray menu, the trash bin to remove it, or drag presets " +
         "to reorder them. Two buttons above the list sort by date added or name. The arrow keys switch presets, which makes comparing two quick.";
 
     /// <param name="openPresets">Opens the presets folder.</param>

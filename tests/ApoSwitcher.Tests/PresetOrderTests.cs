@@ -59,6 +59,15 @@ public sealed class PresetOrderTests : IDisposable
     }
 
     [Fact]
+    public void Recent_favorites_are_the_last_starred_in_list_order()
+    {
+        var controller = Create("A", "B", "C", "D");
+        foreach (var name in new[] { "D", "C", "A" }) controller.SetFavorite(name, true);
+        Assert.Equal(["A", "C", "D"], controller.RecentFavorites(10));
+        Assert.Equal(["A", "C"], controller.RecentFavorites(2));
+    }
+
+    [Fact]
     public void Starred_presets_stay_on_top()
     {
         var controller = Create("A", "B", "C");

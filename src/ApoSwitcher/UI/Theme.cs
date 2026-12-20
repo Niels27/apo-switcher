@@ -40,9 +40,6 @@ internal static class Theme
     public const string SettingsGlyph = "\uE713";
     public const string HelpGlyph = "\uE897";
 
-    /// <summary>Marks starred presets in menus.</summary>
-    public const string Star = "★";
-
     public static Font UiFont => SystemFonts.MessageBoxFont ?? Control.DefaultFont;
 
     /// <summary>
