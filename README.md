@@ -3,13 +3,16 @@
 [![build](https://github.com/Niels27/apo-switcher/actions/workflows/build.yml/badge.svg)](https://github.com/Niels27/apo-switcher/actions/workflows/build.yml)
 [![codeql](https://github.com/Niels27/apo-switcher/actions/workflows/codeql.yml/badge.svg)](https://github.com/Niels27/apo-switcher/actions/workflows/codeql.yml)
 
-Switch headphone EQ presets in one click, and find out when a Windows update breaks them.
+Switch headphone EQ presets in one click, adjust them by dragging the curve, and find out when a Windows update
+breaks them.
 
 APO Switcher is a lightweight Windows tray app for [Equalizer APO](https://sourceforge.net/projects/equalizerapo/).
 It replaces Peace if all you want is to apply a correction preset, like oratory1990's, compare a few and adjust them
 to taste. You get a preset list, the response curve and a device list. There are no per-channel settings or effects.
 
 ![Main window with the preset list, response curve and device list](docs/main.png)
+
+![Editing a preset by dragging dots on its curve](docs/editor.png)
 
 ![Browsing the AutoEq database](docs/find-online.png)
 
@@ -51,6 +54,8 @@ The exe is not code-signed, so Windows SmartScreen may warn the first time you r
 2. Pick a preset, or add one with **Import** or **Find online**.
 3. Tick your headphones' playback device. If it says **Not set up**, click
    **Set up devices in Equalizer APO…**, tick the device in Equalizer APO's Configurator, and restart Windows.
+
+To change a preset, click the pencil above its curve.
 
 Changes apply immediately. Closing the window keeps the app in the tray; exit from the tray icon's menu,
 or choose in the settings menu (gear icon) to exit on close.
