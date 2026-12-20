@@ -1,10 +1,13 @@
 # APO Switcher
 
-A small Windows tray app for [Equalizer APO](https://sourceforge.net/projects/equalizerapo/). Pick a headphone
-EQ preset, tick the devices it applies to, done. It also tells you when a Windows update quietly breaks your EQ.
+[![build](https://github.com/Niels27/apo-switcher/actions/workflows/build.yml/badge.svg)](https://github.com/Niels27/apo-switcher/actions/workflows/build.yml)
+[![codeql](https://github.com/Niels27/apo-switcher/actions/workflows/codeql.yml/badge.svg)](https://github.com/Niels27/apo-switcher/actions/workflows/codeql.yml)
 
-It replaces Peace for the common case: one or two correction presets, like oratory1990's, that you just want
-applied. You get a preset list, the response curve and a device list. There is no filter editor or mixer.
+Switch headphone EQ presets in one click, and find out when a Windows update breaks them.
+
+APO Switcher is a lightweight Windows tray app for [Equalizer APO](https://sourceforge.net/projects/equalizerapo/).
+It replaces Peace if all you want is to apply a correction preset, like oratory1990's, and compare a few. You get
+a preset list, the response curve and a device list. There is no filter editor or mixer.
 
 ![Main window with the preset list, response curve and device list](docs/main.png)
 
@@ -37,8 +40,8 @@ Get the latest release from the [Releases](../../releases) page:
 
 Both are a single exe with no installer. Equalizer APO must be installed.
 
-The exe is not code-signed, so Windows SmartScreen may warn the first time you run it. Releases are built from
-this repository by GitHub Actions, and each one includes `SHA256SUMS.txt` to check your download against.
+The exe is not code-signed, so Windows SmartScreen may warn the first time you run it.
+[Is it safe?](#is-it-safe) explains how to check your download.
 
 ## Getting started
 
@@ -65,13 +68,29 @@ APO Switcher writes the active preset to `ApoSwitcher.txt` in Equalizer APO's co
   APO into a device's audio chain at startup.
 - The health check reads configuration and the registry. It does not listen to the audio itself.
 
-## Privacy and permissions
+## Is it safe?
 
-- No telemetry. The only network access is to `raw.githubusercontent.com`, and only when you open
-  **Find online** (the AutoEq index is cached for a week).
-- No admin rights needed. The only elevated action is opening Equalizer APO's own Configurator, which asks.
-- Files it writes: `ApoSwitcher.txt` and `config.txt` in Equalizer APO's config folder, its own data folder,
-  and a per-user startup entry if you enable **Start with Windows**.
+This is a young project from a single developer, so check it yourself:
+
+- The app is open source (MIT) and uses no third-party libraries, only .NET.
+- GitHub Actions builds every release from this repository. From v1.2.1 on, GitHub also signs a statement of which
+  commit each exe was built from. Check it with the [GitHub CLI](https://cli.github.com):
+
+  ```
+  gh attestation verify ApoSwitcher.exe --repo Niels27/apo-switcher
+  ```
+
+  Each release also has a `SHA256SUMS.txt`; compare it with `Get-FileHash ApoSwitcher.exe` in PowerShell.
+- There is no telemetry. The app only connects to `raw.githubusercontent.com`, and only when you open **Find online**
+  (the AutoEq index is cached for a week). All network code is in
+  [AutoEqClient.cs](src/ApoSwitcher/Online/AutoEqClient.cs).
+- It runs without admin rights. The one thing that asks for them is Equalizer APO's own Configurator, when you open it
+  from the app.
+- It writes `ApoSwitcher.txt` and `config.txt` in Equalizer APO's config folder (after saving a copy of the original
+  `config.txt`), its own data folder, and a per-user startup entry if you turn on **Start with Windows**.
+  **Reset** undoes the config change and the startup entry.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Data folder
 

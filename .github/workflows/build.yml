@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -36,6 +38,12 @@ jobs:
         with:
           name: ApoSwitcher
           path: dist/
+
+      # Signed proof that these files were built from this commit, for `gh attestation verify`.
+      - uses: actions/attest@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          subject-path: dist/*.exe
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
