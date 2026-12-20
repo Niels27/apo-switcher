@@ -11,6 +11,8 @@ internal static class Theme
     public static Color Good => Pick(Color.FromArgb(0, 120, 60), Color.FromArgb(90, 200, 120));
     public static Color Warn => Pick(Color.FromArgb(176, 106, 0), Color.FromArgb(240, 180, 70));
     public static Color Bad => Pick(Color.FromArgb(190, 30, 30), Color.FromArgb(240, 110, 110));
+    public static Color MenuBackground => Pick(Color.FromArgb(249, 249, 249), Color.FromArgb(44, 44, 44));
+    public static Color StarColor => Color.FromArgb(232, 160, 0);
     public static Color Muted => Pick(Color.FromArgb(120, 120, 120), Color.FromArgb(150, 150, 150));
 
 #pragma warning disable WFO5001 // Dark mode is marked experimental in WinForms.
@@ -33,10 +35,13 @@ internal static class Theme
         (int)(a.R + (b.R - a.R) * amount), (int)(a.G + (b.G - a.G) * amount), (int)(a.B + (b.B - a.B) * amount));
 
     // Segoe MDL2 Assets ships with Windows 10 and 11 and holds the standard Windows UI icons.
-    private const string IconFontName = "Segoe MDL2 Assets";
+    public const string IconFontName = "Segoe MDL2 Assets";
     public const string RefreshGlyph = "\uE72C";
     public const string SettingsGlyph = "\uE713";
     public const string HelpGlyph = "\uE897";
+
+    /// <summary>Marks starred presets in menus.</summary>
+    public const string Star = "★";
 
     public static Font UiFont => SystemFonts.MessageBoxFont ?? Control.DefaultFont;
 
@@ -70,12 +75,9 @@ internal static class Theme
     public static Label Heading(string text)
     {
         var heading = Caption(text);
-        heading.Font = LargerFont(FontStyle.Bold);
+        heading.Font = new Font(UiFont.FontFamily, UiFont.SizeInPoints + 1, FontStyle.Bold);
         return heading;
     }
-
-    /// <summary>The UI font, one point larger.</summary>
-    public static Font LargerFont(FontStyle style) => new(UiFont.FontFamily, UiFont.SizeInPoints + 1, style);
 
     public static Button TextButton(string text, EventHandler onClick)
     {

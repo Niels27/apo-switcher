@@ -33,10 +33,8 @@ internal sealed class MainForm : Form
         Margin = new Padding(0, 3, 0, 3),
     };
     private readonly LinkLabel _setup = new() { AutoSize = true, LinkColor = Theme.Accent, ActiveLinkColor = Theme.Accent, Margin = new Padding(0, 6, 0, 0) };
-    private readonly Label _status = new() { AutoSize = true, UseMnemonic = false, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 6, 0) };
-    private readonly Button _repair = new() { Text = "Repair", AutoSize = true, Visible = false, Margin = new Padding(0, 4, 0, 0) };
-    private readonly LargeCheckBox _startup = new() { Text = "Start with Windows", Margin = new Padding(0, 3, 16, 3) };
-    private readonly LargeCheckBox _startMinimized = new() { Text = "Start minimized to tray", Margin = new Padding(0, 3, 0, 3) };
+    private readonly Label _status = new() { AutoSize = true, UseMnemonic = false, Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 0, 6, 0) };
+    private readonly Button _repair = new() { Text = "Repair", AutoSize = true, Visible = false, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 6, 0) };
     private Font? _bold;
     private bool _populating;
     private bool _deviceSyncQueued;
@@ -58,8 +56,8 @@ internal sealed class MainForm : Form
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Theme.CreateOnPointerScreen(this);
-        ClientSize = new Size(900, 600);
-        MinimumSize = new Size(800, 520);
+        ClientSize = new Size(900, 540);
+        MinimumSize = new Size(800, 480);
         Padding = new Padding(16, 12, 16, 14);
 
         _title.AutoSize = false;
@@ -69,8 +67,6 @@ internal sealed class MainForm : Form
         _title.Height = 22;
         _devices.Columns.Add("Playback device", 400);
         _devices.Columns.Add("Status", 140);
-        _tips.SetToolTip(_startup, "Runs APO Switcher when you sign in, so it can warn you when the EQ stops working.");
-        _tips.SetToolTip(_startMinimized, "At sign-in, start hidden in the tray instead of opening this window.");
         _tips.SetToolTip(_repair, "Point Equalizer APO's config back to APO Switcher's preset.");
 
         Controls.Add(WindowGrid());
@@ -89,8 +85,6 @@ internal sealed class MainForm : Form
             else await SetUpDevicesAsync();
         };
         _repair.Click += (_, _) => Do("repair", _c.Apply);
-        _startup.CheckedChanged += (_, _) => { if (!_populating) Do("toggle_startup", () => Startup.Set(_startup.Checked, _startMinimized.Checked)); };
-        _startMinimized.CheckedChanged += (_, _) => { if (!_populating) Do("toggle_start_minimized", () => Startup.Set(_startup.Checked, _startMinimized.Checked)); };
         FormClosed += (_, _) => { _tips.Dispose(); _bold?.Dispose(); };
         ResumeLayout(false);
         PerformLayout();
@@ -116,10 +110,6 @@ internal sealed class MainForm : Form
             _enabled.Checked = _c.Settings.Enabled;
             ShowCurve();
             ShowDevices();
-            _startup.Checked = Startup.IsEnabled;
-            // Minimized is the default for a new startup entry; the box only means something once startup is on.
-            _startMinimized.Checked = !Startup.IsEnabled || Startup.IsMinimized;
-            _startMinimized.Enabled = Startup.IsEnabled;
             ShowReport(_c.CheckHealth());
         }
         finally
@@ -273,7 +263,7 @@ internal sealed class MainForm : Form
 
     private Control PresetButtons()
     {
-        var row = new TableLayoutPanel { ColumnCount = 2 };
+        var row = new TableLayoutPanel { ColumnCount = 2, Height = 34, Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top };
         foreach (var button in new[] { Theme.TextButton("Import…", ImportClicked), Theme.TextButton("Find online…", FindOnlineClicked) })
         {
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -295,7 +285,6 @@ internal sealed class MainForm : Form
             HeaderRow(Theme.Caption("Apply to"), Theme.IconButton(Theme.RefreshGlyph, "Refresh the device list", _tips, (_, _) => Populate())),
             _devices,
             _setup,
-            StatusRow(),
         };
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Margin = Padding.Empty };
         foreach (var row in rows)
@@ -315,18 +304,15 @@ internal sealed class MainForm : Form
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var title = HeaderRow(_title, _enabled);
         _title.Anchor |= AnchorStyles.Right;
         var presetHeader = PresetHeader();
         title.Dock = presetHeader.Dock = DockStyle.Fill;
-        var (buttons, startup) = (PresetButtons(), StartupRow());
-        foreach (var footer in new[] { buttons, startup })
-        {
-            footer.Dock = DockStyle.Fill;
-            footer.Margin = new Padding(0, 10, 0, 0);
-        }
+        var (buttons, status) = (PresetButtons(), StatusRow());
+        status.Dock = DockStyle.Fill; // Grows with a long status; the buttons keep their height.
+        buttons.Margin = status.Margin = new Padding(0, 10, 0, 0);
 
         grid.Controls.Add(presetHeader, 0, 0);
         grid.Controls.Add(title, 2, 0);
@@ -335,37 +321,67 @@ internal sealed class MainForm : Form
         grid.Controls.Add(frame, 0, 1);
         grid.Controls.Add(Details(), 2, 1);
         grid.Controls.Add(buttons, 0, 2);
-        grid.Controls.Add(startup, 2, 2);
+        grid.Controls.Add(status, 2, 2);
         return grid;
     }
 
-    /// <summary>Startup options on the left; help and the settings menu on the right.</summary>
-    private Control StartupRow()
+    /// <summary>The status on the left; help and the settings menu on the right.</summary>
+    private Control StatusRow()
     {
-        var options = new FlowLayoutPanel { AutoSize = true, Margin = Padding.Empty, WrapContents = false, Anchor = AnchorStyles.Left };
-        options.Controls.Add(_startup);
-        options.Controls.Add(_startMinimized);
-
-        var icons = new FlowLayoutPanel { AutoSize = true, Margin = Padding.Empty, WrapContents = false };
+        var icons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty, WrapContents = false, Anchor = AnchorStyles.Right };
         icons.Controls.Add(Theme.IconButton(Theme.HelpGlyph, "How it works", _tips, (_, _) => ShowHelp()));
         var settings = Theme.IconButton(Theme.SettingsGlyph, "Settings", _tips, null);
-        settings.Click += (_, _) => SettingsMenu().Show(settings, new Point(settings.Width, settings.Height), ToolStripDropDownDirection.AboveLeft);
+        settings.Click += (_, _) => SettingsMenu().Show(settings, new Point(settings.Width, 0), ToolStripDropDownDirection.AboveLeft);
         icons.Controls.Add(settings);
 
-        var row = HeaderRow(options, icons);
-        options.Anchor = AnchorStyles.Left; // Centered on the icons.
+        var row = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 3 };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        row.Controls.Add(_status);
+        row.Controls.Add(_repair);
+        row.Controls.Add(icons);
         return row;
     }
 
     /// <summary>The settings menu, rebuilt each time so its checkmarks are current.</summary>
     private ContextMenuStrip SettingsMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = new FlatMenu();
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
 
-        var notify = new ToolStripMenuItem("Notify me when the EQ stops working") { Checked = _c.Settings.Notifications };
-        notify.Click += (_, _) => Do("toggle_notifications", () => { _c.Settings.Notifications = !_c.Settings.Notifications; _c.SaveSettings(); });
-        menu.Items.Add(notify);
+        var startup = new ToolStripMenuItem("Start with Windows") { ToolTipText = "Runs APO Switcher when you sign in, so it can warn you when the EQ stops working." };
+        var minimized = new ToolStripMenuItem("Start minimized to tray") { ToolTipText = "At sign-in, start hidden in the tray instead of opening this window." };
+        var notify = new ToolStripMenuItem("Notify me when the EQ stops working");
+        startup.Click += (_, _) => Toggle("toggle_startup", () => Startup.Set(!Startup.IsEnabled, minimized: true));
+        minimized.Click += (_, _) => Toggle("toggle_start_minimized", () => Startup.Set(enabled: true, !Startup.IsMinimized));
+        notify.Click += (_, _) => Toggle("toggle_notifications", () => { _c.Settings.Notifications = !_c.Settings.Notifications; _c.SaveSettings(); });
+        ShowChecks();
+        // The menu stays open after a checkbox, so several can be changed in one go.
+        menu.Closing += (_, e) => e.Cancel = e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && (startup.Selected || minimized.Selected || notify.Selected);
+
+        var close = new ToolStripMenuItem("When I close the window") { ToolTipText = "Your EQ stays on either way." };
+        foreach (var (text, toTray) in new[] { ("Keep running in the tray", true), ("Exit APO Switcher", false) })
+        {
+            var item = new ToolStripMenuItem(text) { Checked = _c.Settings.CloseToTray == toTray };
+            item.Click += (_, _) => Do("set_close_to_tray", () => { _c.Settings.CloseToTray = toTray; _c.SaveSettings(); });
+            close.DropDownItems.Add(item);
+        }
+
+        menu.Items.AddRange(startup, minimized, close, new ToolStripSeparator(), notify);
+
+        void Toggle(string action, Action work)
+        {
+            Do(action, work);
+            ShowChecks();
+        }
+
+        void ShowChecks()
+        {
+            startup.Checked = minimized.Enabled = Startup.IsEnabled;
+            minimized.Checked = Startup.IsMinimized;
+            notify.Checked = _c.Settings.Notifications;
+        }
 
         var theme = new ToolStripMenuItem("Theme");
         foreach (var mode in Enum.GetValues<ThemeMode>())
@@ -442,15 +458,6 @@ internal sealed class MainForm : Form
             MessageBox.Show(this, $"Reset did not finish: {ex.Message}", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             Populate();
         }
-    }
-
-    private Control StatusRow()
-    {
-        var row = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Margin = Padding.Empty };
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        row.Controls.Add(_status);
-        row.Controls.Add(_repair);
-        return row;
     }
 
     /// <summary>

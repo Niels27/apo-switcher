@@ -31,6 +31,9 @@ internal sealed class AppSettings
     /// <summary>Show a Windows notification when the EQ stops working.</summary>
     public bool Notifications { get; set; } = true;
 
+    /// <summary>Keep running in the tray when the window is closed; false exits the app.</summary>
+    public bool CloseToTray { get; set; } = true;
+
     /// <summary>Window colors: follow Windows, or always light or dark.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter<ThemeMode>))]
     public ThemeMode Theme { get; set; } = ThemeMode.System;

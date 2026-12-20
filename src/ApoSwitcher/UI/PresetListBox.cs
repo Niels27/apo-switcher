@@ -1,10 +1,11 @@
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 
 namespace ApoSwitcher.UI;
 
 /// <summary>
 /// The preset list. Each row has a star on the left (click to star or unstar) and, on the selected or hovered
-/// row, an ✕ on the right (click to delete). Rows can be dragged to another place within their group:
+/// row, a trash bin on the right (click to delete). Rows can be dragged to another place within their group:
 /// starred presets stay above the others.
 /// </summary>
 /// <remarks>
@@ -14,13 +15,13 @@ namespace ApoSwitcher.UI;
 /// </remarks>
 internal sealed class PresetListBox : ListBox
 {
-    private const string StarOutline = "\uE734", StarFilled = "\uE735", Cross = "\uE711"; // Segoe MDL2 Assets
+    private const string StarOutline = "\uE734", StarFilled = "\uE735", Trash = "\uE74D"; // Segoe MDL2 Assets
     private const int WmLButtonDown = 0x0201, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203, WmPaint = 0x000F, WmEraseBkgnd = 0x0014;
-    private static readonly Color StarColor = Color.FromArgb(232, 160, 0);
 
     private readonly Font _iconFont = new("Segoe MDL2 Assets", 10f);
     private readonly ToolTip _nameTip = new();
     private int _hover = -1;
+    private Zone _hoverZone;
     private int _pressed = -1;
     private Point _pressedAt;
     private int _slot = -1; // The row the dragged preset would land on; -1 when nothing is dragged.
@@ -38,7 +39,7 @@ internal sealed class PresetListBox : ListBox
 
     public event EventHandler<string>? FavoriteClicked;
 
-    /// <summary>Raised when the ✕ of a preset is clicked, or Delete is pressed on the selected one.</summary>
+    /// <summary>Raised when the trash bin of a preset is clicked, or Delete is pressed on the selected one.</summary>
     public event EventHandler<string>? DeleteClicked;
 
     /// <summary>Raised when a preset is dropped on another row: its name and that row.</summary>
@@ -73,20 +74,37 @@ internal sealed class PresetListBox : ListBox
     protected override void OnDrawItem(DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= Items.Count) return;
-        e.DrawBackground();
         var selected = (e.State & DrawItemState.Selected) != 0;
-        DrawRow(e.Graphics, e.Index, e.Bounds, selected ? Theme.SelectedText : ForeColor, showCross: selected || e.Index == _hover);
+        var hovered = e.Index == _hover;
+        var background = selected ? SystemColors.Highlight : hovered ? Theme.Blend(BackColor, ForeColor, 0.05) : BackColor;
+        var textColor = selected ? Theme.SelectedText : ForeColor;
+        using (var brush = new SolidBrush(background))
+            e.Graphics.FillRectangle(brush, e.Bounds);
+        if (hovered && _hoverZone is Zone.Star or Zone.Delete)
+            DrawIconHover(e.Graphics, _hoverZone == Zone.Star ? StarArea(e.Bounds) : TrashArea(e.Bounds), Theme.Blend(background, textColor, 0.18));
+        DrawRow(e.Graphics, e.Index, e.Bounds, textColor, showTrash: selected || hovered);
     }
 
-    private void DrawRow(Graphics graphics, int index, Rectangle row, Color textColor, bool showCross)
+    /// <summary>The rounded patch behind a clickable icon under the pointer.</summary>
+    private void DrawIconHover(Graphics graphics, Rectangle area, Color color)
+    {
+        var smoothing = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var brush = new SolidBrush(color);
+        area.Inflate(-ItemHeight / 10, -ItemHeight / 10);
+        graphics.FillRoundedRectangle(brush, area, new Size(ItemHeight / 4, ItemHeight / 4));
+        graphics.SmoothingMode = smoothing;
+    }
+
+    private void DrawRow(Graphics graphics, int index, Rectangle row, Color textColor, bool showTrash)
     {
         const TextFormatFlags centered = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding;
         var name = (string)Items[index];
         var favorite = IsFavorite(name);
-        var starColor = favorite ? StarColor : index == SelectedIndex ? textColor : SystemColors.GrayText;
+        var starColor = favorite ? Theme.StarColor : index == SelectedIndex ? textColor : SystemColors.GrayText;
         TextRenderer.DrawText(graphics, favorite ? StarFilled : StarOutline, _iconFont, StarArea(row), starColor, centered);
-        if (showCross)
-            TextRenderer.DrawText(graphics, Cross, _iconFont, CrossArea(row), textColor, centered);
+        if (showTrash)
+            TextRenderer.DrawText(graphics, Trash, _iconFont, TrashArea(row), textColor, centered);
         TextRenderer.DrawText(graphics, name, Font, NameArea(row), textColor,
             TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
@@ -132,12 +150,12 @@ internal sealed class PresetListBox : ListBox
         var selected = index == SelectedIndex;
         using var brush = new SolidBrush(selected ? SystemColors.Highlight : background);
         graphics.FillRectangle(brush, row);
-        DrawRow(graphics, index, row, selected ? Theme.SelectedText : ForeColor, showCross: selected);
+        DrawRow(graphics, index, row, selected ? Theme.SelectedText : ForeColor, showTrash: selected);
     }
 
     private Rectangle StarArea(Rectangle row) => row with { Width = ItemHeight };
 
-    private Rectangle CrossArea(Rectangle row) => Rectangle.FromLTRB(row.Right - ItemHeight, row.Top, row.Right, row.Bottom);
+    private Rectangle TrashArea(Rectangle row) => Rectangle.FromLTRB(row.Right - ItemHeight, row.Top, row.Right, row.Bottom);
 
     private Rectangle NameArea(Rectangle row) => Rectangle.FromLTRB(row.Left + ItemHeight, row.Top, row.Right - ItemHeight, row.Bottom);
 
@@ -148,7 +166,7 @@ internal sealed class PresetListBox : ListBox
         if (index < 0 || index >= Items.Count) return (-1, Zone.None);
         var row = GetItemRectangle(index);
         if (!row.Contains(point)) return (-1, Zone.None);
-        return (index, StarArea(row).Contains(point) ? Zone.Star : CrossArea(row).Contains(point) ? Zone.Delete : Zone.Name);
+        return (index, StarArea(row).Contains(point) ? Zone.Star : TrashArea(row).Contains(point) ? Zone.Delete : Zone.Name);
     }
 
     protected override void WndProc(ref Message m)
@@ -213,7 +231,8 @@ internal sealed class PresetListBox : ListBox
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        SetHover(HitTest(e.Location).Index);
+        var (index, zone) = HitTest(e.Location);
+        SetHover(index, zone);
 
         if (_pressed < 0 || _pressed >= Items.Count || e.Button != MouseButtons.Left) return;
         if (_slot < 0 && Math.Abs(e.Y - _pressedAt.Y) < SystemInformation.DragSize.Height) return;
@@ -252,11 +271,17 @@ internal sealed class PresetListBox : ListBox
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
-        SetHover(-1);
+        SetHover(-1, Zone.None);
     }
 
-    private void SetHover(int index)
+    private void SetHover(int index, Zone zone)
     {
+        if (zone != _hoverZone)
+        {
+            _hoverZone = zone;
+            Cursor = zone is Zone.Star or Zone.Delete ? Cursors.Hand : Cursors.Default;
+            InvalidateRow(index);
+        }
         if (index == _hover) return;
         InvalidateRow(_hover);
         _hover = index;

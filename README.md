@@ -46,7 +46,8 @@ this repository by GitHub Actions, and each one includes `SHA256SUMS.txt` to che
 3. Tick your headphones' playback device. If it says **Not set up**, click
    **Set up devices in Equalizer APO…**, tick the device in Equalizer APO's Configurator, and restart Windows.
 
-Changes apply immediately. Closing the window keeps the app in the tray; exit from the tray icon's menu.
+Changes apply immediately. Closing the window keeps the app in the tray; exit from the tray icon's menu,
+or choose in the settings menu (gear icon) to exit on close.
 The **?** button explains the device statuses.
 
 ## How it works

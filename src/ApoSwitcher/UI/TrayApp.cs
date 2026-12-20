@@ -36,10 +36,14 @@ internal sealed class TrayApp : ApplicationContext
         {
             Icon = AppIcon.Get(SystemInformation.SmallIconSize),
             Text = "APO Switcher",
-            ContextMenuStrip = new ContextMenuStrip(),
+            ContextMenuStrip = new FlatMenu(),
             Visible = true,
         };
-        _tray.ContextMenuStrip.Opening += (_, _) => BuildMenu();
+        _tray.ContextMenuStrip.Opening += (_, e) =>
+        {
+            BuildMenu();
+            e.Cancel = false; // Set when the menu was still empty.
+        };
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowMain(); };
         _tray.BalloonTipClicked += (_, _) => ShowMain();
 
@@ -87,10 +91,15 @@ internal sealed class TrayApp : ApplicationContext
     {
         // Closing the window disposes it, so the tray process stays small; the next Open builds a new one.
         if (_exiting || e.CloseReason != CloseReason.UserClosing) return;
+        if (!_c.Settings.CloseToTray)
+        {
+            _ui.Post(_ => ExitApp(), null); // After the window has closed.
+            return;
+        }
         if (!_toldAboutTray && _c.Settings.Notifications)
         {
             _toldAboutTray = true;
-            _tray.ShowBalloonTip(4000, "APO Switcher is still running", "It stays in the tray to switch presets and warn you if the EQ stops working. Right-click the icon to exit.", ToolTipIcon.Info);
+            _tray.ShowBalloonTip(4000, "APO Switcher is still running", "It stays in the tray to switch presets and warn you if the EQ stops working. Right-click the icon to exit. Settings has an option to exit on close.", ToolTipIcon.Info);
         }
     }
 
@@ -102,7 +111,11 @@ internal sealed class TrayApp : ApplicationContext
         var names = _c.OrderedPresetNames();
         foreach (var name in names)
         {
-            var item = new ToolStripMenuItem(_c.IsFavorite(name) ? "★ " + name : name) { Checked = string.Equals(name, _c.Settings.Preset, StringComparison.OrdinalIgnoreCase) };
+            var item = new ToolStripMenuItem(name.Replace("&", "&&"))
+            {
+                Checked = string.Equals(name, _c.Settings.Preset, StringComparison.OrdinalIgnoreCase),
+                ShortcutKeyDisplayString = _c.IsFavorite(name) ? Theme.Star : null, // Shown at the right edge.
+            };
             item.Click += (_, _) => Run("tray_select_preset", () => _c.SelectPreset(name));
             menu.Items.Add(item);
         }
