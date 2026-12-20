@@ -65,7 +65,8 @@ internal sealed class EqEditView : EqCurveView
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        Cursor = _pressed || HitTest(e.Location) >= 0 ? Cursors.Hand : Cursors.Default;
+        var dot = _pressed ? _draft.Selected : HitTest(e.Location);
+        Cursor = dot < 0 ? Cursors.Default : _draft.Current.Filters[dot].Gain is null ? Cursors.SizeWE : Cursors.SizeAll;
         if (!_pressed) return;
         if (!_dragging)
         {
