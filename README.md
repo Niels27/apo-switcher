@@ -32,6 +32,8 @@ to taste. You get a preset list, the response curve and a device list. There are
   - another program, such as Peace, rewrote Equalizer APO's config
   - Windows re-created a device under a new ID
   - Equalizer APO was set up on a device but Windows has not restarted since
+- Updates: once a day it checks for a new version and shows a dot on the settings button when there is one.
+  Installing takes one click and restarts the app. Only releases marked important ask you directly.
 - Light and dark theme. Can start with Windows, minimized to the tray.
 
 ## Download
@@ -77,9 +79,12 @@ APO Switcher writes the active preset to `ApoSwitcher.txt` in Equalizer APO's co
 
 ## Security and privacy
 
-- **Network:** no telemetry. The app connects only to `raw.githubusercontent.com`, when you open the online database.
-  The AutoEq index is cached for a week. All network code is in
-  [AutoEqClient.cs](src/ApoSwitcher/Online/AutoEqClient.cs).
+- **Network:** no telemetry. The app connects only to GitHub: `raw.githubusercontent.com` when you open the online
+  database (the AutoEq index is cached for a week), and `api.github.com` once a day to check for a new version. Turn
+  the update check off in the settings menu. All network code is in [AutoEqClient.cs](src/ApoSwitcher/Online/AutoEqClient.cs)
+  and [Updater.cs](src/ApoSwitcher/Online/Updater.cs).
+- **Updates:** installed only when you click **Update now**. The new exe is downloaded from this repository's release,
+  checked against its `SHA256SUMS.txt`, and swapped in next to the old one, which is deleted at the next start.
 - **Permissions:** runs without admin rights. Equalizer APO's Configurator, which you can open from the app, does
   require them.
 - **Files:** writes `ApoSwitcher.txt` and `config.txt` in Equalizer APO's config folder, plus its own data folder.

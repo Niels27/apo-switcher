@@ -11,9 +11,14 @@ internal sealed class TrayApp : ApplicationContext
 {
     private const int MaxMenuPresets = 10;
     private static readonly TimeSpan HealthInterval = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan UpdateInterval = TimeSpan.FromDays(1);
+    private static readonly TimeSpan FirstUpdateCheck = TimeSpan.FromSeconds(30);
 
     private readonly EqController _c;
     private readonly AutoEqClient _autoEq;
+    private readonly Updater _updater = new();
+    private readonly System.Windows.Forms.Timer _updateTimer = new();
+    private bool _promptPending;
     private readonly EventWaitHandle _showSignal;
     private readonly NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _healthTimer = new();
@@ -55,6 +60,12 @@ internal sealed class TrayApp : ApplicationContext
             null, Timeout.Infinite, executeOnlyOnce: false);
         _c.ResetDone += (_, _) => _ui.Post(_ => ExitApp(), null);
 
+        if (Environment.ProcessPath is { } exe) Updater.CleanUp(exe);
+        // Shortly after startup, then hourly; a check only runs when the last one is a day old.
+        _updateTimer.Interval = (int)FirstUpdateCheck.TotalMilliseconds;
+        _updateTimer.Tick += async (_, _) => { _updateTimer.Interval = (int)TimeSpan.FromHours(1).TotalMilliseconds; await CheckForUpdateAsync(); };
+        _updateTimer.Start();
+
         // Re-assert our config at startup: another tool (or an older Peace autostart) may have changed it.
         TryApply("startup_apply");
         CheckHealth(notify: true);
@@ -65,7 +76,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         if (_form is null || _form.IsDisposed)
         {
-            _form = new MainForm(_c, _autoEq);
+            _form = new MainForm(_c, _autoEq, _updater);
             _form.FormClosing += OnFormClosing;
             _form.FormClosed += (_, _) => _form = null;
             _form.ThemeChanged += (_, _) => _ui.Post(_ => RecreateMain(), null);
@@ -74,6 +85,40 @@ internal sealed class TrayApp : ApplicationContext
         _form.Show();
         if (_form.WindowState == FormWindowState.Minimized) _form.WindowState = FormWindowState.Normal;
         _form.Activate();
+        if (_promptPending) _ui.Post(_ => ShowUpdatePrompt(), null);
+    }
+
+    private async Task CheckForUpdateAsync()
+    {
+        var last = _c.Settings.LastUpdateCheck;
+        if (!_c.Settings.CheckForUpdates || (last is { } l && DateTime.UtcNow - l < UpdateInterval)) return;
+        try
+        {
+            _c.AvailableUpdate = await _updater.CheckAsync(CancellationToken.None);
+            _c.Settings.LastUpdateCheck = DateTime.UtcNow;
+            _c.SaveSettings();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or FormatException or IOException)
+        {
+            Log.Warn("update_check_failed", ("error", ex.Message)); // Tried again in an hour.
+            return;
+        }
+        if (_c.AvailableUpdate is not { } update) return;
+        if (_form is { IsDisposed: false, Visible: true }) _form.Populate();
+        // Only releases marked important ask; others show as a dot on the settings button and in the menus.
+        if (update.Important && update.Version.ToString() != _c.Settings.SkippedVersion)
+        {
+            _promptPending = true;
+            if (_form is { IsDisposed: false, Visible: true }) ShowUpdatePrompt();
+        }
+    }
+
+    private void ShowUpdatePrompt()
+    {
+        // Not on top of another dialog, such as the preset editor; it comes up the next time the window opens.
+        if (!_promptPending || _form is not { IsDisposed: false, Visible: true } || !_form.CanFocus) return;
+        _promptPending = false;
+        _form.ShowUpdate(prompt: true);
     }
 
     /// <summary>Opens a fresh window so a new theme applies to every control.</summary>
@@ -120,6 +165,8 @@ internal sealed class TrayApp : ApplicationContext
         var open = new ToolStripMenuItem("Open APO Switcher") { Font = new Font(menu.Font, FontStyle.Bold) };
         open.Click += (_, _) => ShowMain();
         menu.Items.Add(open);
+        if (_c.AvailableUpdate is { } update)
+            menu.Items.Add(new ToolStripMenuItem($"Update to version {update.Version}…", null, (_, _) => { ShowMain(); _form?.ShowUpdate(prompt: false); }));
         menu.Items.Add(new ToolStripMenuItem("Exit", null, (_, _) => ExitApp()));
     }
 
@@ -187,6 +234,8 @@ internal sealed class TrayApp : ApplicationContext
         if (disposing)
         {
             _healthTimer.Dispose();
+            _updateTimer.Dispose();
+            _updater.Dispose();
             _showWait.Unregister(null);
             _tray.Dispose();
             _form?.Dispose();

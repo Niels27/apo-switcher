@@ -19,6 +19,8 @@ internal sealed class MainForm : Form
 
     private readonly EqController _c;
     private readonly AutoEqClient _autoEq;
+    private readonly Updater _updater;
+    private IconButton? _settings;
     private readonly ToolTip _tips = new();
     private readonly PresetListBox _presets = new() { Dock = DockStyle.Fill, AccessibleName = "Presets" };
     private readonly SortButton _sortByDate = new(byDate: true);
@@ -44,10 +46,11 @@ internal sealed class MainForm : Form
     /// <summary>Raised after the theme setting changed; the window must be recreated to use it.</summary>
     public event EventHandler? ThemeChanged;
 
-    public MainForm(EqController controller, AutoEqClient autoEq)
+    public MainForm(EqController controller, AutoEqClient autoEq, Updater updater)
     {
         _c = controller;
         _autoEq = autoEq;
+        _updater = updater;
 
         // Sizes are given for 100% scaling. WinForms scales them to the monitor when layout resumes, so layout
         // stays suspended until every size is set.
@@ -182,6 +185,7 @@ internal sealed class MainForm : Form
         var preset = _c.LoadSelectedPreset();
         _curve.Preset = preset;
         _edit.Enabled = preset is not null;
+        if (_settings is not null) _settings.Badge = _c.AvailableUpdate is not null;
         _curve.Dimmed = !_c.Settings.Enabled;
         _curve.EmptyText = _presets.Items.Count == 0 ? "Add a preset with Import or Find online" : "No preset selected";
         _summary.Text = preset is null ? "" : Theme.Summary(preset) + (_c.Settings.Enabled ? "" : " · EQ is off");
@@ -339,7 +343,8 @@ internal sealed class MainForm : Form
     {
         var icons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty, WrapContents = false, Anchor = AnchorStyles.Right };
         icons.Controls.Add(Theme.IconButton(Theme.HelpGlyph, "How it works", _tips, (_, _) => ShowHelp()));
-        var settings = Theme.IconButton(Theme.SettingsGlyph, "Settings", _tips, null);
+        var settings = (IconButton)Theme.IconButton(Theme.SettingsGlyph, "Settings", _tips, null);
+        _settings = settings;
         settings.Click += (_, _) => SettingsMenu().Show(settings, new Point(settings.Width, 0), ToolStripDropDownDirection.AboveLeft);
         icons.Controls.Add(settings);
 
@@ -362,12 +367,14 @@ internal sealed class MainForm : Form
         var startup = new ToolStripMenuItem("Start with Windows") { ToolTipText = "Runs APO Switcher when you sign in, so it can warn you when the EQ stops working." };
         var minimized = new ToolStripMenuItem("Start minimized to tray") { ToolTipText = "At sign-in, start hidden in the tray instead of opening this window." };
         var notify = new ToolStripMenuItem("Notify me when the EQ stops working");
+        var autoUpdate = new ToolStripMenuItem("Check for updates automatically") { ToolTipText = "Once a day. You are asked before anything is installed." };
+        autoUpdate.Click += (_, _) => Toggle("toggle_update_check", () => { _c.Settings.CheckForUpdates = !_c.Settings.CheckForUpdates; _c.SaveSettings(); });
         startup.Click += (_, _) => Toggle("toggle_startup", () => Startup.Set(!Startup.IsEnabled, minimized: true));
         minimized.Click += (_, _) => Toggle("toggle_start_minimized", () => Startup.Set(enabled: true, !Startup.IsMinimized));
         notify.Click += (_, _) => Toggle("toggle_notifications", () => { _c.Settings.Notifications = !_c.Settings.Notifications; _c.SaveSettings(); });
         ShowChecks();
         // The menu stays open after a checkbox, so several can be changed in one go.
-        menu.Closing += (_, e) => e.Cancel = e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && (startup.Selected || minimized.Selected || notify.Selected);
+        menu.Closing += (_, e) => e.Cancel = e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && (startup.Selected || minimized.Selected || notify.Selected || autoUpdate.Selected);
 
         var close = new ToolStripMenuItem("When I close the window") { ToolTipText = "Your EQ stays on either way." };
         foreach (var (text, toTray) in new[] { ("Keep running in the tray", true), ("Exit APO Switcher", false) })
@@ -390,6 +397,7 @@ internal sealed class MainForm : Form
             startup.Checked = minimized.Enabled = Startup.IsEnabled;
             minimized.Checked = Startup.IsMinimized;
             notify.Checked = _c.Settings.Notifications;
+            autoUpdate.Checked = _c.Settings.CheckForUpdates;
         }
 
         var theme = new ToolStripMenuItem("Theme");
@@ -402,8 +410,11 @@ internal sealed class MainForm : Form
         menu.Items.Add(theme);
 
         menu.Items.Add(new ToolStripMenuItem("Open presets folder", null, (_, _) => OpenFolder(_c.Presets.Folder)));
-        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Reset APO Switcher…", null, (_, _) => ResetClicked()));
+        menu.Items.Add(new ToolStripSeparator());
+        var update = new ToolStripMenuItem(_c.AvailableUpdate is { } found ? $"Update to version {found.Version}…" : "Check for updates…", null, (_, _) => ShowUpdate(prompt: false));
+        menu.Items.AddRange(update, autoUpdate);
+        menu.Items.Add(new ToolStripMenuItem($"APO Switcher {Updater.Current}") { Enabled = false });
         return menu;
     }
 
@@ -412,6 +423,14 @@ internal sealed class MainForm : Form
         if (mode == _c.Settings.Theme) return;
         Do("set_theme", () => { _c.Settings.Theme = mode; _c.SaveSettings(); });
         ThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Opens the update dialog; with <paramref name="prompt"/>, for the update that was already found.</summary>
+    public void ShowUpdate(bool prompt)
+    {
+        using (var dialog = new UpdateForm(_c, _updater, prompt))
+            dialog.ShowDialog(this);
+        if (!IsDisposed) Populate();
     }
 
     private void ShowHelp()

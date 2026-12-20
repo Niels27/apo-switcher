@@ -40,6 +40,9 @@ internal sealed class EqController
     /// <summary>Endpoint GUID of Windows' default playback device, or null when unknown.</summary>
     public string? DefaultDeviceId { get; private set; }
 
+    /// <summary>A newer release found by the last check, or null.</summary>
+    public Online.UpdateInfo? AvailableUpdate { get; set; }
+
     /// <summary>Raised after a successful apply.</summary>
     public event EventHandler? Applied;
 

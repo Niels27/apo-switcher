@@ -6,6 +6,7 @@ namespace ApoSwitcher.UI;
 internal class IconButton : Button
 {
     private bool _hover;
+    private bool _badge;
 
     public IconButton()
     {
@@ -15,6 +16,13 @@ internal class IconButton : Button
         Size = new Size(30, 28);
         Margin = new Padding(0, 2, 0, 2);
         Cursor = Cursors.Hand;
+    }
+
+    /// <summary>Shows a small accent dot, for example when an update is available.</summary>
+    public bool Badge
+    {
+        get => _badge;
+        set { _badge = value; Invalidate(); }
     }
 
     protected Color Background => Parent?.BackColor ?? BackColor;
@@ -33,6 +41,12 @@ internal class IconButton : Button
             e.Graphics.FillRoundedRectangle(fill, new Rectangle(0, 0, Width - 1, Height - 1), new Size(Height / 4, Height / 4));
         }
         DrawIcon(e.Graphics);
+        if (_badge)
+        {
+            var d = Height / 4f;
+            using var dot = new SolidBrush(Theme.Accent);
+            e.Graphics.FillEllipse(dot, Width - d - Height / 8f, Height / 8f, d, d);
+        }
         if (Focused && ShowFocusCues)
             ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -1, -1));
     }

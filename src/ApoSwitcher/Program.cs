@@ -9,12 +9,14 @@ namespace ApoSwitcher;
 /// ApoSwitcher.exe                      open the window (or bring the running instance's window up)
 /// ApoSwitcher.exe --tray               start hidden in the tray (used for Start with Windows)
 /// ApoSwitcher.exe --import a.peace ... import preset files (.peace or APO .txt) and exit
+/// ApoSwitcher.exe --after-update PID  start after an update, once the old version (PID) has exited
 /// </code>
 /// </summary>
 internal static class Program
 {
     private const string MutexName = @"Local\ApoSwitcher.SingleInstance";
     private const string ShowEventName = @"Local\ApoSwitcher.Show";
+    public const string AfterUpdateArgument = "--after-update";
 
     [STAThread]
     private static int Main(string[] args)
@@ -24,6 +26,9 @@ internal static class Program
 
         if (args.Length > 0 && args[0] == "--import")
             return ImportFromCommandLine(dataDir, args[1..]);
+
+        if (args.Length == 2 && args[0] == AfterUpdateArgument && int.TryParse(args[1], out int oldPid))
+            WaitForExit(oldPid);
 
         using var mutex = new Mutex(initiallyOwned: true, MutexName, out bool firstInstance);
         using var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
@@ -66,6 +71,20 @@ internal static class Program
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "APO Switcher");
         Directory.CreateDirectory(dir);
         return dir;
+    }
+
+    private static void WaitForExit(int pid)
+    {
+        try
+        {
+            using var old = System.Diagnostics.Process.GetProcessById(pid);
+            if (!old.WaitForExit(TimeSpan.FromSeconds(15)))
+                Log.Warn("update_old_still_running", ("pid", pid));
+        }
+        catch (ArgumentException)
+        {
+            // Already gone.
+        }
     }
 
     /// <summary>Imports each file into the preset folder. Returns 0 when all succeeded, 1 otherwise.</summary>

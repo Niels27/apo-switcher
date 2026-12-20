@@ -34,6 +34,15 @@ internal sealed class AppSettings
     /// <summary>Keep running in the tray when the window is closed; false exits the app.</summary>
     public bool CloseToTray { get; set; } = true;
 
+    /// <summary>Look for a new version once a day.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>When the last automatic check for a new version succeeded.</summary>
+    public DateTime? LastUpdateCheck { get; set; }
+
+    /// <summary>A version whose prompt the user turned off. It is still offered in the settings menu.</summary>
+    public string? SkippedVersion { get; set; }
+
     /// <summary>Window colors: follow Windows, or always light or dark.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter<ThemeMode>))]
     public ThemeMode Theme { get; set; } = ThemeMode.System;
