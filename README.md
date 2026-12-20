@@ -41,12 +41,12 @@ Get the latest release from the [Releases](../../releases) page:
 | File | Size | Notes |
 |---|---|---|
 | `ApoSwitcher.exe` | ~50 MB | Runs on 64-bit Windows 10 and 11. |
-| `ApoSwitcher-small.exe` | ~0.3 MB | Needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). |
+| `ApoSwitcher-small.exe` | ~0.4 MB | Needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). |
 
 Both are a single exe with no installer. Equalizer APO must be installed.
 
-The exe is not code-signed, so Windows SmartScreen may warn the first time you run it.
-[Is it safe?](#is-it-safe) explains how to check your download.
+The exe is not code-signed, so Windows SmartScreen may show a warning on first run. See
+[Security and privacy](#security-and-privacy) for how to verify a download.
 
 ## Getting started
 
@@ -75,29 +75,25 @@ APO Switcher writes the active preset to `ApoSwitcher.txt` in Equalizer APO's co
   APO into a device's audio chain at startup.
 - The health check reads configuration and the registry. It does not listen to the audio itself.
 
-## Is it safe?
+## Security and privacy
 
-This is a young project from a single developer, so check it yourself:
-
-- The app is open source (MIT) and uses no third-party libraries, only .NET.
-- GitHub Actions builds every release from this repository. From v1.2.1 on, GitHub also signs a statement of which
-  commit each exe was built from. Check it with the [GitHub CLI](https://cli.github.com):
-
-  ```
-  gh attestation verify ApoSwitcher.exe --repo Niels27/apo-switcher
-  ```
-
-  Each release also has a `SHA256SUMS.txt`; compare it with `Get-FileHash ApoSwitcher.exe` in PowerShell.
-- There is no telemetry. The app only connects to `raw.githubusercontent.com`, and only when you open **Find online**
-  (the AutoEq index is cached for a week). All network code is in
+- **Network:** no telemetry. The app connects only to `raw.githubusercontent.com`, when you open the online database.
+  The AutoEq index is cached for a week. All network code is in
   [AutoEqClient.cs](src/ApoSwitcher/Online/AutoEqClient.cs).
-- It runs without admin rights. The one thing that asks for them is Equalizer APO's own Configurator, when you open it
-  from the app.
-- It writes `ApoSwitcher.txt` and `config.txt` in Equalizer APO's config folder (after saving a copy of the original
-  `config.txt`), its own data folder, and a per-user startup entry if you turn on **Start with Windows**.
-  **Reset** undoes the config change and the startup entry.
+- **Permissions:** runs without admin rights. Equalizer APO's Configurator, which you can open from the app, does
+  require them.
+- **Files:** writes `ApoSwitcher.txt` and `config.txt` in Equalizer APO's config folder, plus its own data folder.
+  **Start with Windows** adds a per-user startup entry.
+- **Dependencies:** none besides .NET.
 
-To report a security problem, see [SECURITY.md](SECURITY.md).
+Releases are built by GitHub Actions from this repository. To verify a download, compare its hash with
+`SHA256SUMS.txt`, or check the build attestation (v1.2.1 and later) with the [GitHub CLI](https://cli.github.com):
+
+```
+gh attestation verify ApoSwitcher.exe --repo Niels27/apo-switcher
+```
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Data folder
 
