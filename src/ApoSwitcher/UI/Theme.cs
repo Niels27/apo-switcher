@@ -38,6 +38,7 @@ internal static class Theme
     public const string IconFontName = "Segoe MDL2 Assets";
     public const string RefreshGlyph = "\uE72C";
     public const string SettingsGlyph = "\uE713";
+    public const string EditGlyph = "\uE70F";
     public const string HelpGlyph = "\uE897";
 
     public static Font UiFont => SystemFonts.MessageBoxFont ?? Control.DefaultFont;

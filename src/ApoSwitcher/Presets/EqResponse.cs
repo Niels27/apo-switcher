@@ -15,6 +15,10 @@ public static class EqResponse
     public static double GainDb(EqPreset preset, double frequency) =>
         preset.Filters.Where(f => f.Enabled).Sum(f => GainDb(f, frequency));
 
+    /// <summary>The highest point of the preset's curve between 20 Hz and 20 kHz in dB, excluding the preamp.</summary>
+    public static double PeakDb(EqPreset preset) =>
+        Enumerable.Range(0, 400).Max(i => GainDb(preset, 20 * Math.Pow(1000, i / 399.0)));
+
     /// <summary>Gain in dB of one filter at <paramref name="frequency"/> Hz.</summary>
     public static double GainDb(EqFilter filter, double frequency)
     {

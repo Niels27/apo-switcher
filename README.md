@@ -6,8 +6,8 @@
 Switch headphone EQ presets in one click, and find out when a Windows update breaks them.
 
 APO Switcher is a lightweight Windows tray app for [Equalizer APO](https://sourceforge.net/projects/equalizerapo/).
-It replaces Peace if all you want is to apply a correction preset, like oratory1990's, and compare a few. You get
-a preset list, the response curve and a device list. There is no filter editor or mixer.
+It replaces Peace if all you want is to apply a correction preset, like oratory1990's, compare a few and adjust them
+to taste. You get a preset list, the response curve and a device list. There are no per-channel settings or effects.
 
 ![Main window with the preset list, response curve and device list](docs/main.png)
 
@@ -20,6 +20,8 @@ a preset list, the response curve and a device list. There is no filter editor o
 - Import Peace `.peace` files and APO/AutoEq `ParametricEQ.txt` files.
 - Find online: browse the whole [AutoEq](https://github.com/jaakkopasanen/AutoEq) database (including
   oratory1990's measurements), preview a preset's curve and filters, add it in one click.
+- Edit a preset by dragging dots on its curve, or type exact values. You hear changes as you make them, the preamp
+  follows so boosts do not clip, and you can save the result under your own name.
 - Choose which playback devices get the EQ, with a status per device.
 - Every minute it checks that the EQ is still in effect, and notifies you if:
   - a Windows or driver update removed Equalizer APO from a device

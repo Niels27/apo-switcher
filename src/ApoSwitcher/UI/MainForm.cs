@@ -13,6 +13,7 @@ internal sealed class MainForm : Form
 {
     private const string SetupLinkText = "Set up devices in Equalizer APO…";
     private const string DownloadLinkText = "Download Equalizer APO";
+    public const string PresetFileFilter = "Presets (*.peace; *.txt)|*.peace;*.txt|All files (*.*)|*.*";
     private const int PresetColumnWidth = 250;
     private const string DownloadUrl = "https://sourceforge.net/projects/equalizerapo/";
 
@@ -24,6 +25,7 @@ internal sealed class MainForm : Form
     private readonly SortButton _sortByName = new(byDate: false);
     private readonly Label _title = Theme.Heading("");
     private readonly ToggleSwitch _enabled = new() { OnText = "EQ on", OffText = "EQ off", AccessibleName = "EQ", Margin = new Padding(0, 2, 0, 2) };
+    private readonly Button _edit;
     private readonly EqCurveView _curve = new() { Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 2) };
     private readonly Label _summary = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 0, 0, 4) };
     private readonly ListView _devices = new()
@@ -68,6 +70,8 @@ internal sealed class MainForm : Form
         _devices.Columns.Add("Playback device", 400);
         _devices.Columns.Add("Status", 140);
         _tips.SetToolTip(_repair, "Point Equalizer APO's config back to APO Switcher's preset.");
+
+        _edit = Theme.IconButton(Theme.EditGlyph, "Edit this preset", _tips, (_, _) => EditClicked());
 
         Controls.Add(WindowGrid());
 
@@ -177,6 +181,7 @@ internal sealed class MainForm : Form
     {
         var preset = _c.LoadSelectedPreset();
         _curve.Preset = preset;
+        _edit.Enabled = preset is not null;
         _curve.Dimmed = !_c.Settings.Enabled;
         _curve.EmptyText = _presets.Items.Count == 0 ? "Add a preset with Import or Find online" : "No preset selected";
         _summary.Text = preset is null ? "" : Theme.Summary(preset) + (_c.Settings.Enabled ? "" : " · EQ is off");
@@ -306,7 +311,11 @@ internal sealed class MainForm : Form
         grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var title = HeaderRow(_title, _enabled);
+        var tools = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty, WrapContents = false };
+        _edit.Margin = new Padding(0, 1, 12, 1);
+        tools.Controls.Add(_edit);
+        tools.Controls.Add(_enabled);
+        var title = HeaderRow(_title, tools);
         _title.Anchor |= AnchorStyles.Right;
         var presetHeader = PresetHeader();
         title.Dock = presetHeader.Dock = DockStyle.Fill;
@@ -489,7 +498,7 @@ internal sealed class MainForm : Form
         using var dialog = new OpenFileDialog
         {
             Title = "Import presets",
-            Filter = "Presets (*.peace; *.txt)|*.peace;*.txt|All files (*.*)|*.*",
+            Filter = PresetFileFilter,
             Multiselect = true,
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -513,6 +522,16 @@ internal sealed class MainForm : Form
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         if (imported.Count > 0)
             Do("select_preset", () => _c.SelectPreset(imported[^1]));
+    }
+
+    private void EditClicked()
+    {
+        if (_c.LoadSelectedPreset() is not { } preset) return;
+        using var editor = new PresetEditorForm(_c, _autoEq, preset);
+        editor.ShowDialog(this);
+        var previewed = _c.EndPreview();
+        if (editor.SavedName is { } saved) Do("select_preset", () => _c.SelectPreset(saved));
+        else if (previewed) Do("end_preview", _c.Apply);
     }
 
     private void FindOnlineClicked(object? sender, EventArgs e)

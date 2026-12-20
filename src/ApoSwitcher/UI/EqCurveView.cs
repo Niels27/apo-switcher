@@ -7,15 +7,14 @@ namespace ApoSwitcher.UI;
 /// Draws a preset's frequency response from 20 Hz to 20 kHz on a log axis (filters only; the preamp just
 /// shifts everything down and is shown as text instead). Hovering shows the gain at the pointer.
 /// </summary>
-internal sealed class EqCurveView : Control
+internal class EqCurveView : Control
 {
-    private const double MinHz = 20, MaxHz = 20_000;
+    protected const double MinHz = 20, MaxHz = 20_000;
     private const int Points = 240;
     private static readonly double[] GridHz = { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10_000, 20_000 };
 
     private EqPreset? _preset;
     private double[] _gains = Array.Empty<double>();
-    private double _range = 12;
     private bool _dimmed;
     private Point? _hover;
 
@@ -36,11 +35,8 @@ internal sealed class EqCurveView : Control
         set
         {
             _preset = value;
-            _gains = value is null ? Array.Empty<double>()
-                : Enumerable.Range(0, Points).Select(i => EqResponse.GainDb(value, FrequencyAt(i / (Points - 1.0)))).ToArray();
-            // Round the scale up to whole 6 dB steps, at least ±12 dB, so small corrections are not blown up.
-            var peak = _gains.Length == 0 ? 0 : _gains.Max(Math.Abs);
-            _range = Math.Max(12, Math.Ceiling(peak / 6) * 6);
+            _gains = value is null ? Array.Empty<double>() : GainsOf(value);
+            Range = RangeFor(_gains.Length == 0 ? 0 : _gains.Max(Math.Abs));
             Invalidate();
         }
     }
@@ -52,17 +48,41 @@ internal sealed class EqCurveView : Control
         set { _dimmed = value; Invalidate(); }
     }
 
+    /// <summary>The scale runs from minus to plus this many dB.</summary>
+    protected double Range { get; private set; } = 12;
+
     private float Dpi => DeviceDpi / 96f;
 
-    private Rectangle Plot => Rectangle.FromLTRB((int)(40 * Dpi), (int)(10 * Dpi), Width - (int)(12 * Dpi), Height - (int)(22 * Dpi));
+    protected Rectangle Plot => Rectangle.FromLTRB((int)(40 * Dpi), (int)(10 * Dpi), Width - (int)(12 * Dpi), Height - (int)(22 * Dpi));
 
     private static double FrequencyAt(double t) => MinHz * Math.Pow(MaxHz / MinHz, t);
 
     private static double PositionOf(double hz) => Math.Log(hz / MinHz) / Math.Log(MaxHz / MinHz);
 
-    private float X(double hz) => Plot.Left + (float)(PositionOf(hz) * Plot.Width);
+    protected float X(double hz) => Plot.Left + (float)(PositionOf(hz) * Plot.Width);
 
-    private float Y(double db) => Plot.Top + (float)((_range - db) / (2 * _range) * Plot.Height);
+    protected float Y(double db) => Plot.Top + (float)((Range - db) / (2 * Range) * Plot.Height);
+
+    protected double FrequencyAtX(float x) => FrequencyAt((x - Plot.Left) / (double)Plot.Width);
+
+    protected double DbAtY(float y) => Range - (y - Plot.Top) / Plot.Height * 2 * Range;
+
+    /// <summary>The scale for a curve reaching <paramref name="peak"/> dB: whole 6 dB steps, at least ±12 dB, so small corrections are not blown up.</summary>
+    protected virtual double RangeFor(double peak) => Math.Max(12, Math.Ceiling(peak / 6) * 6);
+
+    private static double[] GainsOf(EqPreset preset) =>
+        Enumerable.Range(0, Points).Select(i => EqResponse.GainDb(preset, FrequencyAt(i / (Points - 1.0)))).ToArray();
+
+    protected PointF[] CurveOf(EqPreset preset) => CurveOf(GainsOf(preset));
+
+    private PointF[] CurveOf(double[] gains) =>
+        gains.Select((db, i) => new PointF(Plot.Left + i * Plot.Width / (float)(Points - 1), Math.Clamp(Y(db), Plot.Top, Plot.Bottom))).ToArray();
+
+    /// <summary>Called before the curve is drawn, with smoothing on.</summary>
+    protected virtual void DrawBehindCurve(Graphics g) { }
+
+    /// <summary>Called after the curve is drawn, with smoothing on.</summary>
+    protected virtual void DrawOnCurve(Graphics g) { }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -92,7 +112,7 @@ internal sealed class EqCurveView : Control
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             return;
         }
-        DrawCurve(g, plot);
+        DrawCurve(g);
         if (_hover is { } p) DrawHover(g, plot, p);
     }
 
@@ -101,9 +121,9 @@ internal sealed class EqCurveView : Control
         using var grid = new Pen(Theme.Blend(BackColor, ForeColor, 0.1));
         using var zero = new Pen(Theme.Blend(BackColor, ForeColor, 0.3));
         using var small = new Font(Font.FontFamily, Font.Size * 0.85f);
-        var step = _range > 18 ? 12 : 6;
+        var step = Range > 18 ? 12 : 6;
 
-        for (double db = -_range; db <= _range; db += step)
+        for (double db = -Range; db <= Range; db += step)
         {
             var y = Y(db);
             g.DrawLine(db == 0 ? zero : grid, plot.Left, y, plot.Right, y);
@@ -122,12 +142,13 @@ internal sealed class EqCurveView : Control
         }
     }
 
-    private void DrawCurve(Graphics g, Rectangle plot)
+    private void DrawCurve(Graphics g)
     {
         var color = _dimmed ? SystemColors.GrayText : Theme.Accent;
-        var points = _gains.Select((db, i) => new PointF(plot.Left + i * plot.Width / (float)(Points - 1), Y(db))).ToArray();
+        var points = CurveOf(_gains);
 
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        DrawBehindCurve(g);
         using (var area = new GraphicsPath())
         {
             area.AddLine(points[0].X, Y(0), points[0].X, points[0].Y);
@@ -139,6 +160,7 @@ internal sealed class EqCurveView : Control
         }
         using var pen = new Pen(color, 2f * Dpi) { LineJoin = LineJoin.Round };
         g.DrawLines(pen, points);
+        DrawOnCurve(g);
         g.SmoothingMode = SmoothingMode.Default;
     }
 

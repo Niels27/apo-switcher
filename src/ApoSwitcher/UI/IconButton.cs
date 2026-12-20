@@ -38,6 +38,6 @@ internal class IconButton : Button
     }
 
     protected virtual void DrawIcon(Graphics graphics) =>
-        TextRenderer.DrawText(graphics, Text, Font, ClientRectangle, ForeColor,
+        TextRenderer.DrawText(graphics, Text, Font, ClientRectangle, Enabled ? ForeColor : SystemColors.GrayText,
             TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
 }

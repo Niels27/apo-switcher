@@ -49,6 +49,19 @@ public sealed class PresetStore
         return name;
     }
 
+    /// <summary>Overwrites an existing preset. The old file goes to the Recycle Bin and its date added is kept.</summary>
+    public void Replace(EqPreset preset)
+    {
+        var path = PathFor(preset.Name);
+        var added = File.GetCreationTimeUtc(path);
+        // Written first, so a full disk cannot leave the user without either version.
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, ApoFormat.Serialize(preset));
+        Delete(preset.Name);
+        File.Move(temp, path);
+        File.SetCreationTimeUtc(path, added);
+    }
+
     /// <summary>Moves a preset file to the Recycle Bin, so a mistaken delete can be undone.</summary>
     public void Delete(string name) =>
         FileSystem.DeleteFile(PathFor(name), UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);

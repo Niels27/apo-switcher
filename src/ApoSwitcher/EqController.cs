@@ -10,6 +10,7 @@ namespace ApoSwitcher;
 internal sealed class EqController
 {
     private readonly string _settingsPath;
+    private EqPreset? _preview;
 
     /// <param name="dataDir">Folder holding settings.json, the presets folder and caches.</param>
     public EqController(string dataDir)
@@ -211,14 +212,53 @@ internal sealed class EqController
     /// <exception cref="IOException">The file could not be read or saved.</exception>
     public string ImportFile(string path)
     {
-        var name = Path.GetFileNameWithoutExtension(path).Trim().TrimStart('.').Trim();
-        var text = File.ReadAllText(path);
-        var preset = Path.GetExtension(path).Equals(".peace", StringComparison.OrdinalIgnoreCase)
-            ? PeaceImporter.Parse(name, text)
-            : ApoFormat.Parse(name, text);
+        var preset = ReadFile(path);
         var saved = Presets.SaveAsNew(preset);
         Log.Info("preset_imported", ("file", path), ("name", saved), ("filters", preset.Filters.Count));
         return saved;
+    }
+
+    /// <summary>Reads a .peace or APO .txt preset file without saving it.</summary>
+    /// <exception cref="FormatException">The file is not a valid preset.</exception>
+    /// <exception cref="IOException">The file could not be read.</exception>
+    public static EqPreset ReadFile(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path).Trim().TrimStart('.').Trim();
+        var text = File.ReadAllText(path);
+        return Path.GetExtension(path).Equals(".peace", StringComparison.OrdinalIgnoreCase)
+            ? PeaceImporter.Parse(name, text)
+            : ApoFormat.Parse(name, text);
+    }
+
+    /// <summary>Saves an edited preset, either over the one with the same name or as a new one.</summary>
+    /// <returns>The name the preset was saved under.</returns>
+    public string SavePreset(EqPreset preset, bool replace)
+    {
+        var name = preset.Name;
+        if (replace) Presets.Replace(preset);
+        else name = Presets.SaveAsNew(preset);
+        Log.Info("preset_saved", ("name", name), ("replaced", replace), ("filters", preset.Filters.Count));
+        return name;
+    }
+
+    /// <summary>Plays a preset that is not saved, until <see cref="EndPreview"/>. The selected preset stays selected.</summary>
+    /// <exception cref="InvalidOperationException">Equalizer APO is not installed.</exception>
+    /// <exception cref="IOException">Writing the config failed.</exception>
+    /// <exception cref="UnauthorizedAccessException">No write access to the config folder.</exception>
+    public void Preview(EqPreset preset)
+    {
+        if (Apo is null) throw new InvalidOperationException("Equalizer APO is not installed.");
+        _preview = preset;
+        ApoConfig.Write(Apo, BuildOwnFile());
+    }
+
+    /// <summary>Forgets the preview. Apply the selected preset afterwards.</summary>
+    /// <returns>False when nothing was being previewed.</returns>
+    public bool EndPreview()
+    {
+        var active = _preview is not null;
+        _preview = null;
+        return active;
     }
 
     /// <returns>The name the preset was saved under.</returns>
@@ -261,7 +301,7 @@ internal sealed class EqController
 
     private string BuildOwnFile()
     {
-        EqPreset? preset = Settings.Preset is { } name && Presets.Exists(name) ? Presets.Load(name) : null;
+        var preset = _preview ?? (Settings.Preset is { } name && Presets.Exists(name) ? Presets.Load(name) : null);
         var devices = Devices.Where(d => IsSelected(d.Id)).ToList();
         return ApoConfig.BuildOwnFile(preset, devices, Settings.Enabled);
     }

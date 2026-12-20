@@ -15,7 +15,9 @@ internal sealed class HelpForm : Form
         "presets; the settings menu can make it exit instead. While it runs, every minute it checks that the EQ still works and notifies you if a Windows update or " +
         "another program broke it.\n\n" +
         "In the preset list, click a star to keep a preset on top and in the tray menu, the trash bin to remove it, or drag presets " +
-        "to reorder them. Two buttons above the list sort by date added or name. The arrow keys switch presets, which makes comparing two quick.";
+        "to reorder them. Two buttons above the list sort by date added or name. The arrow keys switch presets, which makes comparing two quick.\n\n" +
+        "The pencil opens a preset for editing: drag the dots on its curve and you hear the result. Save it under " +
+        "another name to keep the original.";
 
     /// <param name="openPresets">Opens the presets folder.</param>
     public HelpForm(Action openPresets)
