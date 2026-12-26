@@ -5,7 +5,7 @@ namespace ApoSwitcher.UI;
 
 /// <summary>
 /// The preset list. Each row has a star on the left (click to star or unstar) and, on the selected or hovered
-/// row, a trash bin on the right (click to delete). Rows can be dragged to another place within their group:
+/// row, a keyboard icon (click to set a shortcut; it stays visible when one is set) and a trash bin (click to delete). Rows can be dragged to another place within their group:
 /// starred presets stay above the others.
 /// </summary>
 /// <remarks>
@@ -15,10 +15,11 @@ namespace ApoSwitcher.UI;
 /// </remarks>
 internal sealed class PresetListBox : ListBox
 {
-    private const string StarOutline = "\uE734", StarFilled = "\uE735", Trash = "\uE74D"; // Segoe MDL2 Assets
+    private const string StarOutline = "\uE734", StarFilled = "\uE735", Trash = "\uE74D", Keyboard = "\uE765"; // Segoe MDL2 Assets
     private const int WmLButtonDown = 0x0201, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203, WmPaint = 0x000F, WmEraseBkgnd = 0x0014;
 
     private readonly Font _iconFont = new("Segoe MDL2 Assets", 10f);
+    private readonly Font _keyboardFont = new("Segoe MDL2 Assets", 12f); // Its glyph is drawn small.
     private readonly ToolTip _nameTip = new();
     private int _hover = -1;
     private Zone _hoverZone;
@@ -37,7 +38,13 @@ internal sealed class PresetListBox : ListBox
     /// <summary>Decides whether a preset is drawn with a filled star.</summary>
     public Func<string, bool> IsFavorite { get; set; } = _ => false;
 
+    /// <summary>The preset's shortcut as text, or null when it has none.</summary>
+    public Func<string, string?> ShortcutText { get; set; } = _ => null;
+
     public event EventHandler<string>? FavoriteClicked;
+
+    /// <summary>Raised when the keyboard icon of a preset is clicked, or Ctrl+K is pressed on the selected one.</summary>
+    public event EventHandler<string>? ShortcutClicked;
 
     /// <summary>Raised when the trash bin of a preset is clicked, or Delete is pressed on the selected one.</summary>
     public event EventHandler<string>? DeleteClicked;
@@ -45,7 +52,7 @@ internal sealed class PresetListBox : ListBox
     /// <summary>Raised when a preset is dropped on another row: its name and that row.</summary>
     public event EventHandler<(string Name, int Index)>? Moved;
 
-    private enum Zone { None, Star, Name, Delete }
+    private enum Zone { None, Star, Name, Shortcut, Delete }
 
     protected override void OnHandleCreated(EventArgs e)
     {
@@ -66,6 +73,7 @@ internal sealed class PresetListBox : ListBox
         if (disposing)
         {
             _iconFont.Dispose();
+            _keyboardFont.Dispose();
             _nameTip.Dispose();
         }
         base.Dispose(disposing);
@@ -80,9 +88,12 @@ internal sealed class PresetListBox : ListBox
         var textColor = selected ? Theme.SelectedText : ForeColor;
         using (var brush = new SolidBrush(background))
             e.Graphics.FillRectangle(brush, e.Bounds);
-        if (hovered && _hoverZone is Zone.Star or Zone.Delete)
-            DrawIconHover(e.Graphics, _hoverZone == Zone.Star ? StarArea(e.Bounds) : TrashArea(e.Bounds), Theme.Blend(background, textColor, 0.18));
-        DrawRow(e.Graphics, e.Index, e.Bounds, textColor, showTrash: selected || hovered);
+        if (hovered && _hoverZone is Zone.Star or Zone.Shortcut or Zone.Delete)
+        {
+            var area = _hoverZone switch { Zone.Star => StarArea(e.Bounds), Zone.Shortcut => ShortcutArea(e.Bounds), _ => TrashArea(e.Bounds) };
+            DrawIconHover(e.Graphics, area, Theme.Blend(background, textColor, 0.18));
+        }
+        DrawRow(e.Graphics, e.Index, e.Bounds, textColor, showActions: selected || hovered);
     }
 
     /// <summary>The rounded patch behind a clickable icon under the pointer.</summary>
@@ -96,14 +107,17 @@ internal sealed class PresetListBox : ListBox
         graphics.SmoothingMode = smoothing;
     }
 
-    private void DrawRow(Graphics graphics, int index, Rectangle row, Color textColor, bool showTrash)
+    private void DrawRow(Graphics graphics, int index, Rectangle row, Color textColor, bool showActions)
     {
         const TextFormatFlags centered = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding;
         var name = (string)Items[index];
         var favorite = IsFavorite(name);
         var starColor = favorite ? Theme.StarColor : index == SelectedIndex ? textColor : SystemColors.GrayText;
         TextRenderer.DrawText(graphics, favorite ? StarFilled : StarOutline, _iconFont, StarArea(row), starColor, centered);
-        if (showTrash)
+        var assigned = ShortcutText(name) is not null;
+        if (showActions || assigned)
+            TextRenderer.DrawText(graphics, Keyboard, _keyboardFont, ShortcutArea(row), assigned && index != SelectedIndex ? Theme.Accent : textColor, centered);
+        if (showActions)
             TextRenderer.DrawText(graphics, Trash, _iconFont, TrashArea(row), textColor, centered);
         TextRenderer.DrawText(graphics, name, Font, NameArea(row), textColor,
             TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
@@ -150,14 +164,16 @@ internal sealed class PresetListBox : ListBox
         var selected = index == SelectedIndex;
         using var brush = new SolidBrush(selected ? SystemColors.Highlight : background);
         graphics.FillRectangle(brush, row);
-        DrawRow(graphics, index, row, selected ? Theme.SelectedText : ForeColor, showTrash: selected);
+        DrawRow(graphics, index, row, selected ? Theme.SelectedText : ForeColor, showActions: selected);
     }
 
     private Rectangle StarArea(Rectangle row) => row with { Width = ItemHeight };
 
     private Rectangle TrashArea(Rectangle row) => Rectangle.FromLTRB(row.Right - ItemHeight, row.Top, row.Right, row.Bottom);
 
-    private Rectangle NameArea(Rectangle row) => Rectangle.FromLTRB(row.Left + ItemHeight, row.Top, row.Right - ItemHeight, row.Bottom);
+    private Rectangle ShortcutArea(Rectangle row) => TrashArea(row) with { X = row.Right - 2 * ItemHeight };
+
+    private Rectangle NameArea(Rectangle row) => Rectangle.FromLTRB(row.Left + ItemHeight, row.Top, row.Right - 2 * ItemHeight, row.Bottom);
 
     private (int Index, Zone Zone) HitTest(Point point)
     {
@@ -166,7 +182,10 @@ internal sealed class PresetListBox : ListBox
         if (index < 0 || index >= Items.Count) return (-1, Zone.None);
         var row = GetItemRectangle(index);
         if (!row.Contains(point)) return (-1, Zone.None);
-        return (index, StarArea(row).Contains(point) ? Zone.Star : TrashArea(row).Contains(point) ? Zone.Delete : Zone.Name);
+        return (index, StarArea(row).Contains(point) ? Zone.Star
+            : ShortcutArea(row).Contains(point) ? Zone.Shortcut
+            : TrashArea(row).Contains(point) ? Zone.Delete
+            : Zone.Name);
     }
 
     protected override void WndProc(ref Message m)
@@ -223,6 +242,7 @@ internal sealed class PresetListBox : ListBox
         switch (zone)
         {
             case Zone.Star: FavoriteClicked?.Invoke(this, name); break;
+            case Zone.Shortcut: ShortcutClicked?.Invoke(this, name); break;
             case Zone.Delete: DeleteClicked?.Invoke(this, name); break;
             case Zone.Name: SelectedIndex = index; break;
         }
@@ -276,20 +296,22 @@ internal sealed class PresetListBox : ListBox
 
     private void SetHover(int index, Zone zone)
     {
-        if (zone != _hoverZone)
-        {
-            _hoverZone = zone;
-            Cursor = zone is Zone.Star or Zone.Delete ? Cursors.Hand : Cursors.Default;
-            InvalidateRow(index);
-        }
-        if (index == _hover) return;
+        if (zone == _hoverZone && index == _hover) return;
+        _hoverZone = zone;
+        Cursor = zone is Zone.Star or Zone.Shortcut or Zone.Delete ? Cursors.Hand : Cursors.Default;
         InvalidateRow(_hover);
         _hover = index;
         InvalidateRow(index);
+        _nameTip.SetToolTip(this, TipFor(index, zone));
+    }
 
-        var name = index < 0 ? "" : (string)Items[index];
-        var cutOff = index >= 0 && TextRenderer.MeasureText(name, Font).Width > NameArea(GetItemRectangle(index)).Width;
-        _nameTip.SetToolTip(this, cutOff ? name : null);
+    private string? TipFor(int index, Zone zone)
+    {
+        if (index < 0) return null;
+        var name = (string)Items[index];
+        if (zone == Zone.Shortcut) return ShortcutText(name) is { } keys ? $"Shortcut: {keys}" : "Set a shortcut (Ctrl+K)";
+        var cutOff = TextRenderer.MeasureText(name, Font).Width > NameArea(GetItemRectangle(index)).Width;
+        return cutOff ? name : null;
     }
 
     private void InvalidateRow(int index)
@@ -300,6 +322,12 @@ internal sealed class PresetListBox : ListBox
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.KeyCode == Keys.Delete && SelectedItem is string name) DeleteClicked?.Invoke(this, name);
+        if (SelectedItem is not string name) return;
+        if (e.KeyCode == Keys.Delete) DeleteClicked?.Invoke(this, name);
+        else if (e.KeyData == (Keys.Control | Keys.K))
+        {
+            e.SuppressKeyPress = true;
+            ShortcutClicked?.Invoke(this, name);
+        }
     }
 }

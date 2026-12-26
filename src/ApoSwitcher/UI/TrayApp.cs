@@ -17,6 +17,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly EqController _c;
     private readonly AutoEqClient _autoEq;
     private readonly Updater _updater = new();
+    private readonly GlobalHotkeys _hotkeys = new();
     private readonly System.Windows.Forms.Timer _updateTimer = new();
     private bool _promptPending;
     private readonly EventWaitHandle _showSignal;
@@ -60,6 +61,10 @@ internal sealed class TrayApp : ApplicationContext
             null, Timeout.Infinite, executeOnlyOnce: false);
         _c.ResetDone += (_, _) => _ui.Post(_ => ExitApp(), null);
 
+        _hotkeys.Pressed += SwitchByShortcut;
+        _hotkeys.Register(_c.Shortcuts());
+        _c.ShortcutsChanged += (_, _) => _hotkeys.Register(_c.Shortcuts());
+
         if (Environment.ProcessPath is { } exe) Updater.CleanUp(exe);
         // Shortly after startup, then hourly; a check only runs when the last one is a day old.
         _updateTimer.Interval = (int)FirstUpdateCheck.TotalMilliseconds;
@@ -76,7 +81,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         if (_form is null || _form.IsDisposed)
         {
-            _form = new MainForm(_c, _autoEq, _updater);
+            _form = new MainForm(_c, _autoEq, _updater, _hotkeys);
             _form.FormClosing += OnFormClosing;
             _form.FormClosed += (_, _) => _form = null;
             _form.ThemeChanged += (_, _) => _ui.Post(_ => RecreateMain(), null);
@@ -86,6 +91,13 @@ internal sealed class TrayApp : ApplicationContext
         if (_form.WindowState == FormWindowState.Minimized) _form.WindowState = FormWindowState.Normal;
         _form.Activate();
         if (_promptPending) _ui.Post(_ => ShowUpdatePrompt(), null);
+    }
+
+    private void SwitchByShortcut(string preset)
+    {
+        if (!_c.Presets.Exists(preset)) return; // Removed in Explorer since it was registered.
+        Run("shortcut_select_preset", () => _c.SelectPreset(preset));
+        if (_form is { IsDisposed: false, Visible: true }) _form.Populate();
     }
 
     private async Task CheckForUpdateAsync()
@@ -151,6 +163,7 @@ internal sealed class TrayApp : ApplicationContext
             var item = new ToolStripMenuItem(name.Replace("&", "&&"))
             {
                 Checked = string.Equals(name, _c.Settings.Preset, StringComparison.OrdinalIgnoreCase),
+                ShortcutKeyDisplayString = _c.ShortcutOf(name) is var keys && keys != Keys.None ? Shortcut.Format(keys) : null,
             };
             item.Click += (_, _) => Run("tray_select_preset", () => _c.SelectPreset(name));
             menu.Items.Add(item);
@@ -236,6 +249,7 @@ internal sealed class TrayApp : ApplicationContext
             _healthTimer.Dispose();
             _updateTimer.Dispose();
             _updater.Dispose();
+            _hotkeys.Dispose();
             _showWait.Unregister(null);
             _tray.Dispose();
             _form?.Dispose();

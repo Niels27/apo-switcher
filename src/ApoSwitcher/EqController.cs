@@ -43,6 +43,9 @@ internal sealed class EqController
     /// <summary>A newer release found by the last check, or null.</summary>
     public Online.UpdateInfo? AvailableUpdate { get; set; }
 
+    /// <summary>Raised after a shortcut was set or removed.</summary>
+    public event EventHandler? ShortcutsChanged;
+
     /// <summary>Raised after a successful apply.</summary>
     public event EventHandler? Applied;
 
@@ -120,6 +123,28 @@ internal sealed class EqController
         Settings.Favorites.RemoveAll(f => f.Equals(preset, StringComparison.OrdinalIgnoreCase));
         if (favorite) Settings.Favorites.Add(preset);
         Settings.Save(_settingsPath);
+    }
+
+    /// <summary>The preset's shortcut, or <see cref="Keys.None"/>.</summary>
+    public Keys ShortcutOf(string preset) =>
+        Shortcuts().FirstOrDefault(s => s.Preset.Equals(preset, StringComparison.OrdinalIgnoreCase)).Keys;
+
+    /// <summary>Every usable shortcut of a preset that still exists.</summary>
+    public IEnumerable<(string Preset, Keys Keys)> Shortcuts() =>
+        Settings.Shortcuts.Select(s => (s.Key, (Keys)s.Value))
+            .Where(s => Shortcut.IsAllowed(s.Item2) && Presets.Exists(s.Item1));
+
+    /// <summary>Gives a preset a shortcut, taking it from any other preset; <see cref="Keys.None"/> removes it.</summary>
+    /// <exception cref="IOException">Saving the settings failed.</exception>
+    public void SetShortcut(string preset, Keys keys)
+    {
+        foreach (var name in Settings.Shortcuts.Where(s => s.Key.Equals(preset, StringComparison.OrdinalIgnoreCase) || s.Value == (int)keys)
+                     .Select(s => s.Key).ToList())
+            Settings.Shortcuts.Remove(name);
+        if (keys != Keys.None) Settings.Shortcuts[preset] = (int)keys;
+        Settings.Save(_settingsPath);
+        Log.Info("shortcut_set", ("preset", preset), ("keys", keys == Keys.None ? "none" : Shortcut.Format(keys)));
+        ShortcutsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Re-reads the APO installation, the device list and the default device.</summary>
@@ -273,6 +298,7 @@ internal sealed class EqController
         Presets.Delete(name);
         Log.Info("preset_deleted", ("name", name));
         if (IsFavorite(name)) SetFavorite(name, false);
+        if (ShortcutOf(name) != Keys.None || Settings.Shortcuts.ContainsKey(name)) SetShortcut(name, Keys.None);
         if (string.Equals(Settings.Preset, name, StringComparison.OrdinalIgnoreCase))
             SelectPreset(null);
     }

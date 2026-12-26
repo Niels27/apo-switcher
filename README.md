@@ -34,6 +34,7 @@ to taste. You get a preset list, the response curve and a device list. There are
   - Equalizer APO was set up on a device but Windows has not restarted since
 - Updates: once a day it checks for a new version and shows a dot on the settings button when there is one.
   Installing takes one click and restarts the app. Only releases marked important ask you directly.
+- Shortcuts: give a preset a key combination, such as Ctrl+Alt+1, to switch to it from any program.
 - Light and dark theme. Can start with Windows, minimized to the tray.
 
 ## Download
@@ -89,6 +90,7 @@ APO Switcher writes the active preset to `ApoSwitcher.txt` in Equalizer APO's co
   require them.
 - **Files:** writes `ApoSwitcher.txt` and `config.txt` in Equalizer APO's config folder, plus its own data folder.
   **Start with Windows** adds a per-user startup entry.
+- **Keyboard:** preset shortcuts are registered with Windows. The app receives only those combinations.
 - **Dependencies:** none besides .NET.
 
 Releases are built by GitHub Actions from this repository. To verify a download, compare its hash with

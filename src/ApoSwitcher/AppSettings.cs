@@ -34,6 +34,9 @@ internal sealed class AppSettings
     /// <summary>Keep running in the tray when the window is closed; false exits the app.</summary>
     public bool CloseToTray { get; set; } = true;
 
+    /// <summary>The key combination that switches to a preset, by preset name (a <see cref="Keys"/> value).</summary>
+    public Dictionary<string, int> Shortcuts { get; set; } = new();
+
     /// <summary>Look for a new version once a day.</summary>
     public bool CheckForUpdates { get; set; } = true;
 

@@ -20,6 +20,7 @@ internal sealed class MainForm : Form
     private readonly EqController _c;
     private readonly AutoEqClient _autoEq;
     private readonly Updater _updater;
+    private readonly GlobalHotkeys _hotkeys;
     private IconButton? _settings;
     private readonly ToolTip _tips = new();
     private readonly PresetListBox _presets = new() { Dock = DockStyle.Fill, AccessibleName = "Presets" };
@@ -46,11 +47,12 @@ internal sealed class MainForm : Form
     /// <summary>Raised after the theme setting changed; the window must be recreated to use it.</summary>
     public event EventHandler? ThemeChanged;
 
-    public MainForm(EqController controller, AutoEqClient autoEq, Updater updater)
+    public MainForm(EqController controller, AutoEqClient autoEq, Updater updater, GlobalHotkeys hotkeys)
     {
         _c = controller;
         _autoEq = autoEq;
         _updater = updater;
+        _hotkeys = hotkeys;
 
         // Sizes are given for 100% scaling. WinForms scales them to the monitor when layout resumes, so layout
         // stays suspended until every size is set.
@@ -81,6 +83,9 @@ internal sealed class MainForm : Form
         _presets.IsFavorite = _c.IsFavorite;
         _presets.FavoriteClicked += (_, name) => Do("toggle_favorite", () => _c.SetFavorite(name, !_c.IsFavorite(name)));
         _presets.DeleteClicked += (_, name) => DeletePreset(name);
+        _presets.ShortcutClicked += (_, name) => EditShortcut(name);
+        _presets.ShortcutText = name => _c.ShortcutOf(name) is var keys && keys == Keys.None ? null
+            : Shortcut.Format(keys) + (_hotkeys.Failed(name) ? " (another program is using it)" : "");
         _presets.Moved += (_, move) => Do("move_preset", () => _c.MovePreset(move.Name, move.Index));
         _presets.SelectedIndexChanged += (_, _) => { if (!_populating) Do("select_preset", () => _c.SelectPreset(_presets.SelectedItem as string)); };
         _enabled.CheckedChanged += (_, _) => { if (!_populating) Do("toggle_enabled", () => _c.SetEnabled(_enabled.Checked)); };
@@ -558,6 +563,24 @@ internal sealed class MainForm : Form
         using var dialog = new OnlineSearchForm(_autoEq);
         if (dialog.ShowDialog(this) == DialogResult.OK && dialog.Result is { } preset)
             Do("add_online_preset", () => _c.SelectPreset(_c.AddPreset(preset)));
+    }
+
+    /// <summary>Records a new shortcut in a small box below the preset's row.</summary>
+    private void EditShortcut(string name)
+    {
+        var row = _presets.FindStringExact(name);
+        if (row < 0) return;
+        var below = _presets.PointToScreen(new Point(0, _presets.GetItemRectangle(row).Bottom));
+
+        _hotkeys.Clear(); // Otherwise the combinations already in use would switch presets instead of being recorded.
+        using var box = new ShortcutForm(name, _c.ShortcutOf(name), _hotkeys.IsAvailable,
+            keys => _c.Shortcuts().FirstOrDefault(s => s.Keys == keys && !s.Preset.Equals(name, StringComparison.OrdinalIgnoreCase)).Preset);
+        var screen = Screen.FromPoint(below).WorkingArea;
+        box.Location = new Point(Math.Min(below.X, screen.Right - box.Width), Math.Min(below.Y, screen.Bottom - box.Height));
+        box.ShowDialog(this);
+        if (box.Result is { } keys) Do("set_shortcut", () => _c.SetShortcut(name, keys));
+        _hotkeys.Register(_c.Shortcuts());
+        _presets.Invalidate();
     }
 
     private void DeletePreset(string name)
