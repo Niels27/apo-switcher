@@ -573,14 +573,17 @@ internal sealed class MainForm : Form
         var below = _presets.PointToScreen(new Point(0, _presets.GetItemRectangle(row).Bottom));
 
         _hotkeys.Clear(); // Otherwise the combinations already in use would switch presets instead of being recorded.
-        using var box = new ShortcutForm(name, _c.ShortcutOf(name), _hotkeys.IsAvailable,
+        var box = new ShortcutForm(name, _c.ShortcutOf(name), _hotkeys.IsAvailable,
             keys => _c.Shortcuts().FirstOrDefault(s => s.Keys == keys && !s.Preset.Equals(name, StringComparison.OrdinalIgnoreCase)).Preset);
         var screen = Screen.FromPoint(below).WorkingArea;
         box.Location = new Point(Math.Min(below.X, screen.Right - box.Width), Math.Min(below.Y, screen.Bottom - box.Height));
-        box.ShowDialog(this);
-        if (box.Result is { } keys) Do("set_shortcut", () => _c.SetShortcut(name, keys));
-        _hotkeys.Register(_c.Shortcuts());
-        _presets.Invalidate();
+        box.FormClosed += (_, _) =>
+        {
+            if (box.Result is { } keys) Do("set_shortcut", () => _c.SetShortcut(name, keys));
+            _hotkeys.Register(_c.Shortcuts());
+            if (!IsDisposed) _presets.Invalidate();
+        };
+        box.Show(this); // Not ShowDialog: a click outside has to close it.
     }
 
     private void DeletePreset(string name)
